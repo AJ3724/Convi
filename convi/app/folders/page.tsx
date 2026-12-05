@@ -1,84 +1,107 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { DISTRICTS, districtSlug } from "@/lib/supabase/areas";
+
+type Folder = { id: string; name: string; color: string; places: { count: number }[] };
 
 const btn =
   "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
+const input =
+  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
 
-export default function FoldersHome() {
+export default function RegularFoldersPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [counts, setCounts] = useState<Record<string, number> | null>(null);
-  const [unassigned, setUnassigned] = useState(0);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#0ea5e9");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    (async () => {
-      const head = () => supabase.from("places").select("id", { count: "exact", head: true });
-      const results = await Promise.all([
-        ...DISTRICTS.map((d) => head().eq("district", d)),
-        head().is("district", null),
-      ]);
-      const bad = results.find((r) => r.error);
-      if (bad?.error) {
-        return setError(
-          /district/i.test(bad.error.message)
-            ? "The district columns are missing. Run the SQL step in Supabase first."
-            : bad.error.message
-        );
-      }
-      const c: Record<string, number> = {};
-      DISTRICTS.forEach((d, i) => {
-        c[d] = results[i].count ?? 0;
-      });
-      setCounts(c);
-      setUnassigned(results[DISTRICTS.length].count ?? 0);
-    })();
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("folders")
+      .select("id, name, color, places(count)")
+      .order("position")
+      .order("created_at");
+    if (error) setError(error.message);
+    else setFolders((data as Folder[]) ?? []);
   }, [supabase]);
 
-  const tile =
-    "flex min-h-20 flex-col items-center justify-center rounded-xl border border-gray-300 px-3 py-3 text-center dark:border-gray-700";
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function addFolder(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const { error } = await supabase
+      .from("folders")
+      .insert({ name: name.trim(), color, position: folders.length });
+    if (error) return setError(error.message);
+    setName("");
+    load();
+  }
+
+  async function removeFolder(f: Folder) {
+    if (!confirm(`Delete folder "${f.name}" and all its places?`)) return;
+    await supabase.from("folders").delete().eq("id", f.id);
+    load();
+  }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-6 px-4 py-6 sm:px-6">
+    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Folders</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
+        <h1 className="text-2xl font-bold sm:text-3xl">📁 Regular folders</h1>
+        <Link href="/folders" className={btn}>Back</Link>
       </div>
+
+      <form onSubmit={addFolder} className="flex gap-2">
+        <input
+          className={`${input} min-w-0 flex-1`}
+          placeholder="New folder name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <input
+          type="color"
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1"
+          aria-label="Folder color"
+        />
+        <button className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 font-medium text-white">
+          + Add
+        </button>
+      </form>
 
       {error && <p className="text-sm text-red-500">{error}</p>}
 
-      <Link
-        href="/folders/regular"
-        className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-indigo-600 px-4 text-white"
-      >
-        <span className="text-lg font-medium">➕ Add folder</span>
-        <span className="text-xs opacity-90">Create folders and add locations</span>
-      </Link>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">By district</h2>
-        <div className="grid grid-cols-2 gap-3">
-          {DISTRICTS.map((d) => (
-            <Link key={d} href={`/folders/district/${districtSlug(d)}`} className={tile}>
-              <span className="font-semibold">{d}</span>
-              <span className="text-sm text-gray-500">
-                {counts ? `${counts[d]} location${counts[d] === 1 ? "" : "s"}` : "..."}
+      <ul className="space-y-3">
+        {folders.map((f) => (
+          <li
+            key={f.id}
+            className="flex items-center gap-2 rounded-2xl border border-gray-300 p-2 pl-4 dark:border-gray-700"
+            style={{ borderLeft: `8px solid ${f.color}` }}
+          >
+            <Link
+              href={`/folders/${f.id}`}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold"
+            >
+              <span className="truncate">📁 {f.name}</span>
+              <span className="shrink-0 text-sm font-normal text-gray-500">
+                {f.places?.[0]?.count ?? 0}
               </span>
             </Link>
-          ))}
-          {unassigned > 0 && (
-            <Link href="/folders/district/unassigned" className={`${tile} col-span-2 border-amber-500`}>
-              <span className="font-semibold">No district yet</span>
-              <span className="text-sm text-gray-500">
-                {unassigned} older location{unassigned === 1 ? "" : "s"} to sort
-              </span>
-            </Link>
-          )}
-        </div>
-      </section>
+            <button className={`${btn} text-red-500`} onClick={() => removeFolder(f)}>
+              Delete
+            </button>
+          </li>
+        ))}
+        {folders.length === 0 && (
+          <p className="text-gray-500">No folders yet. Create your first one above.</p>
+        )}
+      </ul>
     </main>
   );
 }

@@ -1,11 +1,12 @@
 import { normalizeMapUrl } from "@/lib/coords";
 import { coordsFromInput } from "@/lib/mapLinks";
-import { AREAS } from "@/lib/supabase/areas";
+import { AREAS } from "@/lib/areas";
 
 export type Place = {
   id: string;
   folder_id: string;
   name: string;
+  destination: string | null;
   description: string | null;
   address: string | null; // old field, only displayed
   map_url: string | null;
@@ -17,13 +18,14 @@ export type Place = {
 };
 
 export const PLACE_COLUMNS =
-  "id, folder_id, name, description, address, map_url, phone, latitude, longitude, district, cadaster";
+  "id, folder_id, name, destination, description, address, map_url, phone, latitude, longitude, district, cadaster";
 
 export type PlaceFormValues = {
   link: string;
   district: string;
   cadaster: string;
   name: string;
+  destination: string;
   comment: string;
   phone: string;
   lat: string;
@@ -32,6 +34,7 @@ export type PlaceFormValues = {
 
 export type PlaceRow = {
   name: string;
+  destination: string | null;
   description: string | null;
   map_url: string | null;
   phone: string | null;
@@ -114,6 +117,7 @@ export async function preparePlace(
   return {
     row: {
       name,
+      destination: v.destination.trim() || null,
       description: v.comment.trim() || null,
       map_url: normalizeMapUrl(v.link) || null,
       phone: ph.value,
@@ -128,12 +132,12 @@ export async function preparePlace(
 }
 
 export function dbError(message: string) {
-  return /column/i.test(message) && /district|cadaster/i.test(message)
-    ? "The database is missing the new district / cadaster columns. Run the SQL step in Supabase first."
+  return /column/i.test(message) && /district|cadaster|destination/i.test(message)
+    ? "The database is missing the new columns (district, cadaster or destination). Run the SQL steps in Supabase first."
     : message;
 }
 
-// Search: cadaster, phone, location name (also the comment and district)
+// Search: cadaster, phone, location name, destination (also the comment and district)
 export function matchesSearch(p: Place, raw: string) {
   const q = raw.trim().toLowerCase();
   if (!q) return true;
@@ -141,6 +145,7 @@ export function matchesSearch(p: Place, raw: string) {
   const phoneDigits = (p.phone ?? "").replace(/\D/g, "");
   return (
     p.name.toLowerCase().includes(q) ||
+    (p.destination ?? "").toLowerCase().includes(q) ||
     (p.cadaster ?? "").toLowerCase().includes(q) ||
     (p.district ?? "").toLowerCase().includes(q) ||
     (p.description ?? "").toLowerCase().includes(q) ||

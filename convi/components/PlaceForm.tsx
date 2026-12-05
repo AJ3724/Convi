@@ -1,16 +1,20 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AREAS, DISTRICTS } from "@/lib/supabase/areas";
+import { AREAS, DISTRICTS } from "@/lib/areas";
+import {
+  districtsWithCadaster,
+  findCadaster,
+  searchAreas,
+  type AreaMatch,
+} from "@/lib/areaSearch";
 import { coordsFromInput } from "@/lib/mapLinks";
 import type { PlaceFormValues } from "@/lib/places";
-
-const OTHER = "__other__";
 
 const field =
   "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
 const selectField =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-zinc-900 px-3 py-2 text-base disabled:opacity-50";
+  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-zinc-900 px-3 py-2 text-base";
 const btn =
   "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
 
@@ -24,19 +28,17 @@ type Props = {
 export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
   const init = initial ?? {};
   const initDistrict = init.district && AREAS[init.district] ? init.district : "";
-  const initInList = Boolean(
-    initDistrict && init.cadaster && AREAS[initDistrict].includes(init.cadaster)
-  );
+  const initCadaster = init.cadaster ?? "";
 
   const [link, setLink] = useState(init.link ?? "");
   const [district, setDistrict] = useState(initDistrict);
-  const [cadSel, setCadSel] = useState(
-    initDistrict && init.cadaster ? (initInList ? init.cadaster : OTHER) : ""
+  const [cadaster, setCadaster] = useState(initCadaster);
+  const [customOk, setCustomOk] = useState(
+    Boolean(initCadaster) && !(initDistrict && findCadaster(initDistrict, initCadaster))
   );
-  const [cadOther, setCadOther] = useState(
-    initDistrict && init.cadaster && !initInList ? init.cadaster : ""
-  );
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState(init.name ?? "");
+  const [destination, setDestination] = useState(init.destination ?? "");
   const [comment, setComment] = useState(init.comment ?? "");
   const [phone, setPhone] = useState(init.phone ?? "");
   const [lat, setLat] = useState(init.lat ?? "");
@@ -46,6 +48,20 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const lastRead = useRef((init.link ?? "").trim());
+
+  const typed = cadaster.trim();
+  const exact = district && typed ? findCadaster(district, typed) : null;
+  const showList = open && typed.length > 0 && exact !== typed;
+  const suggestions = showList ? searchAreas(typed, district) : [];
+
+  function pick(m: AreaMatch) {
+    setCadaster(m.cadaster);
+    setDistrict(m.district);
+    setCustomOk(false);
+    setOpen(false);
+    setError("");
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
 
   async function readLink(): Promise<{ lat: string; lng: string }> {
     const text = link.trim();
@@ -74,10 +90,40 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    let d = district;
+    let c = typed;
+    if (!c) return setError("Type the cadaster name.");
+
+    if (!d) {
+      const ds = districtsWithCadaster(c);
+      if (ds.length === 1) d = ds[0];
+      else if (ds.length > 1) {
+        return setError(`"${c}" exists in more than one district. Choose the district.`);
+      } else return setError("Choose a district.");
+    }
+
+    const canonical = findCadaster(d, c);
+    if (canonical) c = canonical;
+    else if (!customOk) {
+      return setError(
+        `"${c}" isn't in the list for ${d}. Pick one of the suggestions, or choose "Use as a new cadaster".`
+      );
+    }
+
     setBusy(true);
     const { lat: la, lng: ln } = await readLink();
-    const cadaster = cadSel === OTHER ? cadOther.trim() : cadSel;
-    const err = await onSubmit({ link, district, cadaster, name, comment, phone, lat: la, lng: ln });
+    const err = await onSubmit({
+      link,
+      district: d,
+      cadaster: c,
+      name,
+      destination,
+      comment,
+      phone,
+      lat: la,
+      lng: ln,
+    });
     setBusy(false);
     if (err) setError(err);
   }
@@ -101,12 +147,10 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
         <span className="text-sm font-medium">District</span>
         <select
           className={selectField}
-          required
           value={district}
           onChange={(e) => {
             setDistrict(e.target.value);
-            setCadSel("");
-            setCadOther("");
+            setCustomOk(false);
           }}
         >
           <option value="">Choose a district...</option>
@@ -118,33 +162,74 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
         </select>
       </label>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Cadaster</span>
-        <select
-          className={selectField}
-          required
-          disabled={!district}
-          value={cadSel}
-          onChange={(e) => setCadSel(e.target.value)}
-        >
-          <option value="">{district ? "Choose a cadaster..." : "Choose a district first"}</option>
-          {(AREAS[district] ?? []).map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-          {district && <option value={OTHER}>Other (type it)</option>}
-        </select>
-      </label>
-      {cadSel === OTHER && (
-        <input
-          className={field}
-          required
-          placeholder="Type the cadaster name"
-          value={cadOther}
-          onChange={(e) => setCadOther(e.target.value)}
-        />
-      )}
+      <div className="space-y-1">
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">Cadaster</span>
+          <input
+            className={field}
+            required
+            autoComplete="off"
+            placeholder="Start typing, e.g. Akroum"
+            value={cadaster}
+            onChange={(e) => {
+              setCadaster(e.target.value);
+              setCustomOk(false);
+              setOpen(true);
+            }}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+          />
+        </label>
+
+        {showList && (
+          <ul
+            className="max-h-64 overflow-y-auto rounded-lg border border-gray-300 bg-white dark:border-gray-700 dark:bg-zinc-900"
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            {suggestions.map((s) => (
+              <li key={`${s.district}|${s.cadaster}`}>
+                <button
+                  type="button"
+                  onClick={() => pick(s)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left hover:bg-gray-100 dark:hover:bg-zinc-800"
+                >
+                  <span>{s.cadaster}</span>
+                  {!district && <span className="text-xs text-gray-500">{s.district}</span>}
+                </button>
+              </li>
+            ))}
+            {suggestions.length === 0 && (
+              <li className="px-3 py-2 text-sm text-gray-500">No similar cadaster in the list.</li>
+            )}
+            {district && !exact && (
+              <li className="border-t border-gray-300 dark:border-gray-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomOk(true);
+                    setOpen(false);
+                  }}
+                  className="flex min-h-11 w-full items-center px-3 text-left text-sm text-indigo-600 hover:bg-gray-100 dark:hover:bg-zinc-800"
+                >
+                  ➕ Use “{typed}” as a new cadaster in {district}
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+
+        {!showList && typed && (
+          <p className={`text-xs ${exact || customOk ? "text-gray-500" : "text-amber-600"}`}>
+            {exact
+              ? "✓ From the list"
+              : customOk
+              ? "Will be added as a new cadaster"
+              : district
+              ? `Not in the list for ${district}. Pick a suggestion.`
+              : "Pick a suggestion so the district fills in."}
+          </p>
+        )}
+      </div>
 
       <label className="block space-y-1">
         <span className="text-sm font-medium">Location name</span>
@@ -154,6 +239,16 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
           placeholder="e.g. Mom's house"
           value={name}
           onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+
+      <label className="block space-y-1">
+        <span className="text-sm font-medium">Destination name</span>
+        <input
+          className={field}
+          placeholder="Optional"
+          value={destination}
+          onChange={(e) => setDestination(e.target.value)}
         />
       </label>
 
