@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
-import { districtFromSlug } from "@/lib/supabase/areas";
+import { districtFromSlug } from "@/lib/areas";
 import PlaceForm from "@/components/PlaceForm";
 import {
   PLACE_COLUMNS,
