@@ -8,7 +8,8 @@ import { coordsFromInput } from "@/lib/mapLinks";
 import { formatDuration, formatKm, googleDirectionsUrl, reverseCity } from "@/lib/geo";
 import { planTrip, type Leg } from "@/lib/routing";
 import type { MapPoint } from "@/components/RouteMap";
-import { googlePinUrl } from "@/lib/places";
+import { SINGLE_LABEL, googlePinUrl } from "@/lib/places";
+import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/StopInfoSheet";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
@@ -62,13 +63,19 @@ type SaveState = "idle" | "saving" | "saved" | "error";
 type Maybe<T> = T | T[] | null;
 type PlaceRow = {
   id: string;
+  folder_id: string | null;
   name: string;
+  destination: string | null;
   address: string | null;
   description: string | null;
+  phone: string | null;
+  map_url: string | null;
+  district: string | null;
+  cadaster: string | null;
   city: string | null;
   latitude: number | null;
   longitude: number | null;
-  folders: Maybe<{ name: string }>;
+  folders: Maybe<{ id: string; name: string }>;
 };
 type HotRow = {
   id: string;
@@ -121,13 +128,15 @@ function getPosition(): Promise<Omit<Pos, "at">> {
   });
 }
 
+const mapUrlOf = (i: StopInfo | undefined) => (i?.kind === "place" ? i.mapUrl : null);
+
 const legText = (l: Leg | null | undefined) =>
   l ? `${formatKm(l.km)}${l.sec !== null ? ` · ${formatDuration(l.sec)}` : ""}` : "";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
 const smallBtn =
-  "inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm disabled:opacity-40";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm disabled:opacity-40";
 const input =
   "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
 const chip =
@@ -137,6 +146,10 @@ export default function MapBuilderPage() {
   const supabase = useMemo(() => createClient(), []);
 
   const [items, setItems] = useState<Item[]>([]);
+  // live details of every saved location, by itemKey, for the stop info panel
+  const [info, setInfo] = useState<Map<string, StopInfo>>(new Map());
+  const [infoStatus, setInfoStatus] = useState<InfoStatus>("loading");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hidden, setHidden] = useState(0);
   const [error, setError] = useState("");
   const [cityFilter, setCityFilter] = useState<string>("all");
@@ -175,15 +188,35 @@ export default function MapBuilderPage() {
     const [pl, hl] = await Promise.all([
       supabase
         .from("places")
-        .select("id, name, address, description, city, latitude, longitude, folders(name)"),
+        .select(
+          "id, folder_id, name, destination, address, description, phone, map_url, district, cadaster, city, latitude, longitude, folders(id, name)"
+        ),
       supabase.from("hot_locations").select("id, name, description, city, latitude, longitude"),
     ]);
-    if (pl.error) return setError(pl.error.message);
-    if (hl.error) return setError(hl.error.message);
+    if (pl.error || hl.error) {
+      setInfoStatus("error");
+      return setError((pl.error ?? hl.error)!.message);
+    }
 
     const out: Item[] = [];
+    const details = new Map<string, StopInfo>();
     let skipped = 0;
     for (const p of (pl.data ?? []) as unknown as PlaceRow[]) {
+      const folder = first(p.folders);
+      details.set(`places:${p.id}`, {
+        kind: "place",
+        id: p.id,
+        folderId: p.folder_id,
+        folderName: folder?.name ?? null,
+        name: p.name,
+        destination: p.destination,
+        description: p.description,
+        address: p.address,
+        phone: p.phone,
+        mapUrl: p.map_url,
+        district: p.district,
+        cadaster: p.cadaster,
+      });
       if (p.latitude === null || p.longitude === null) {
         skipped++;
         continue;
@@ -198,10 +231,17 @@ export default function MapBuilderPage() {
         city: p.city,
         lat: p.latitude,
         lng: p.longitude,
-        source: `📁 ${first(p.folders)?.name ?? "Folder"}`,
+        source: p.folder_id ? `📁 ${folder?.name ?? "Folder"}` : `📍 ${SINGLE_LABEL}`,
       });
     }
     for (const h of (hl.data ?? []) as unknown as HotRow[]) {
+      details.set(`hot_locations:${h.id}`, {
+        kind: "hot",
+        id: h.id,
+        name: h.name,
+        description: h.description,
+        city: h.city,
+      });
       out.push({
         key: `hot_locations:${h.id}`,
         table: "hot_locations",
@@ -216,6 +256,8 @@ export default function MapBuilderPage() {
       });
     }
     setItems(out);
+    setInfo(details);
+    setInfoStatus("ready");
     setHidden(skipped);
   }, [supabase]);
 
@@ -530,11 +572,16 @@ export default function MapBuilderPage() {
         lng: s.lng,
         color: isLast ? "#dc2626" : isFirst ? "#16a34a" : "#4f46e5",
         text: String(i + 1),
-        href: googlePinUrl(s.lat, s.lng),
+        href: googlePinUrl(s.lat, s.lng, mapUrlOf(info.get(s.itemKey ?? ""))),
+        details: true,
       });
     });
     return pts;
-  }, [orderedStops, labels, mode, origin]);
+  }, [orderedStops, labels, mode, origin, info]);
+
+  const selectedIndex = selectedId ? orderedStops.findIndex((s) => s.id === selectedId) : -1;
+  const selected = selectedIndex >= 0 ? orderedStops[selectedIndex] : null;
+  const closeDetails = useCallback(() => setSelectedId(null), []);
 
   /* ---------- saving ---------- */
 
@@ -998,21 +1045,28 @@ export default function MapBuilderPage() {
                     key={s.id}
                     className="flex items-center gap-2 rounded-xl border border-gray-300 p-2 dark:border-gray-700"
                   >
-                    <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white"
-                      style={{
-                        background:
-                          mode === "off"
-                            ? "#6b7280"
-                            : last
-                            ? "#dc2626"
-                            : i === 0 && !eo && orderedStops.length > 1
-                            ? "#16a34a"
-                            : "#4f46e5",
-                      }}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(s.id)}
+                      aria-label={`Details for stop ${i + 1}`}
+                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
                     >
-                      {mode === "off" ? "•" : i + 1}
-                    </span>
+                      <span
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold text-white"
+                        style={{
+                          background:
+                            mode === "off"
+                              ? "#6b7280"
+                              : last
+                              ? "#dc2626"
+                              : i === 0 && !eo && orderedStops.length > 1
+                              ? "#16a34a"
+                              : "#4f46e5",
+                        }}
+                      >
+                        {mode === "off" ? "•" : i + 1}
+                      </span>
+                    </button>
                     <div className="min-w-0 flex-1">
                       <input
                         className="w-full min-h-10 bg-transparent text-base font-medium outline-none"
@@ -1020,15 +1074,26 @@ export default function MapBuilderPage() {
                         onChange={(e) => rename(s.id, e.target.value)}
                         aria-label={`Label for stop ${i + 1}`}
                       />
-                      <p className="font-mono text-xs text-gray-500">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(s.id)}
+                        className="block text-left font-mono text-xs text-gray-500"
+                      >
                         {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
-                      </p>
+                      </button>
                       {lt && (
                         <p className="text-xs text-gray-500">
                           ↳ {lt} {i === 0 && eo ? "from you" : "from the previous stop"}
                         </p>
                       )}
                     </div>
+                    <button
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gray-400 text-sm"
+                      onClick={() => setSelectedId(s.id)}
+                      aria-label={`Details for stop ${i + 1}`}
+                    >
+                      ⓘ
+                    </button>
                     <button
                       className={`${smallBtn} text-red-500`}
                       onClick={() => removeStop(s.id)}
@@ -1043,7 +1108,11 @@ export default function MapBuilderPage() {
 
             {mode !== "off" && (
               <>
-                <RouteMap points={points} path={fresh && plan ? plan.path : null} />
+                <RouteMap
+                  points={points}
+                  path={fresh && plan ? plan.path : null}
+                  onDetails={setSelectedId}
+                />
 
                 <div className="space-y-1 text-sm">
                   {planning && <p className="text-gray-500">Finding the best route...</p>}
@@ -1094,6 +1163,16 @@ export default function MapBuilderPage() {
           </>
         )}
       </section>
+
+      {selected && (
+        <StopInfoSheet
+          stop={{ ...selected, label: labels[selected.id] ?? "" }}
+          number={selectedIndex + 1}
+          info={selected.itemKey ? info.get(selected.itemKey) : undefined}
+          status={infoStatus}
+          onClose={closeDetails}
+        />
+      )}
     </main>
   );
 }
