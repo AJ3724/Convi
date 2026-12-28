@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
+import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -24,6 +26,7 @@ export default function NotesPage() {
   const [color, setColor] = useState("#6366f1");
   const [busy, setBusy] = useState(false);
   const readOnly = useReadOnly();
+  const snrStates = useItemStates("book");
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
 
@@ -106,6 +109,12 @@ export default function NotesPage() {
           </EmptyState>
         )
       ) : (
+        <>
+        {!readOnly && (
+          <div className="flex justify-end">
+            <SendManyButton states={snrStates} choices={list.map((b) => ({ kind: "book" as const, id: b.id, title: b.title }))} />
+          </div>
+        )}
         <ul className="space-y-3">
           {list.map((b) => (
             <li
@@ -114,7 +123,10 @@ export default function NotesPage() {
               style={{ borderLeft: `8px solid ${b.color}` }}
             >
               <Link href={`/notes/${b.id}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold">
-                <span className="truncate">📖 {b.title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">📖 {b.title}</span>
+                  <LinkMarker states={snrStates} id={b.id} />
+                </span>
               </Link>
               {!readOnly && (
                 <Button variant="danger" onClick={() => removeBook(b)} aria-label={`Delete ${b.title}`}>
@@ -124,6 +136,7 @@ export default function NotesPage() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </main>
   );

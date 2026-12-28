@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
+import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -20,6 +22,7 @@ type Folder = { id: string; name: string; color: string; places: { count: number
 export default function RegularFoldersPage() {
   const supabase = useMemo(() => createClient(), []);
   const readOnly = useReadOnly();
+  const snrStates = useItemStates("folder");
   const dialogs = useDialogs();
   const toast = useToast();
   const [name, setName] = useState("");
@@ -99,6 +102,15 @@ export default function RegularFoldersPage() {
 
       {fq.loading && <ListSkeleton rows={4} className="h-16" />}
 
+      {!readOnly && folders.length > 0 && (
+        <div className="flex justify-end">
+          <SendManyButton
+            states={snrStates}
+            choices={folders.map((f) => ({ kind: "folder" as const, id: f.id, title: f.name }))}
+          />
+        </div>
+      )}
+
       <ul className="space-y-3">
         {folders.map((f) => (
           <li
@@ -110,7 +122,10 @@ export default function RegularFoldersPage() {
               href={`/folders/${f.id}`}
               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold"
             >
-              <span className="truncate">📁 {f.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">📁 {f.name}</span>
+                <LinkMarker states={snrStates} id={f.id} />
+              </span>
               <span className="shrink-0 text-sm font-normal text-muted" aria-label={`${f.places?.[0]?.count ?? 0} places`}>
                 {f.places?.[0]?.count ?? 0}
               </span>

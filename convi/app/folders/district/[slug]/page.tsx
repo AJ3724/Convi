@@ -7,6 +7,7 @@ import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
+import SnrItemBar from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import PageHeader from "@/components/PageHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -42,6 +43,7 @@ export default function DistrictPage() {
   const router = useScopedRouter();
   const readOnly = useReadOnly();
   const snrStates = useItemStates("place");
+  const folderStates = useItemStates("folder");
   const supabase = useMemo(() => createClient(), []);
 
   const isUnassigned = slug === "unassigned";
@@ -142,6 +144,16 @@ export default function DistrictPage() {
     <main className={pageClass}>
       <PageHeader title={`🏙 ${title}`} back="/folders" />
       {readOnly && district && places.length > 0 && <CopyButton kind="district" refKey={district} />}
+      {!readOnly && district && (
+        <SnrItemBar
+          kind="folder"
+          scope={`district:${district}`}
+          title={district}
+          meta={`${places.length} place${places.length === 1 ? "" : "s"} in this district`}
+          states={folderStates}
+          onItemChanged={load}
+        />
+      )}
 
       {isUnassigned && (
         <p className="text-sm text-muted">

@@ -9,7 +9,7 @@ import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -57,6 +57,7 @@ export default function BookPage() {
   });
   const pages = q.data?.pages ?? [];
   const snrStates = useItemStates("page");
+  const bookStates = useItemStates("book");
 
   async function addPage(e: React.FormEvent) {
     e.preventDefault();
@@ -107,6 +108,16 @@ export default function BookPage() {
     <main className={pageClass}>
       <PageHeader title={q.data ? `📖 ${q.data.title}` : "…"} back="/notes" />
       {readOnly && q.data?.title && <CopyButton kind="book" refId={bookId} />}
+      {canWrite && q.data?.title && (
+        <SnrItemBar
+          kind="book"
+          id={bookId}
+          title={q.data.title}
+          meta={`${pages.length} page${pages.length === 1 ? "" : "s"}`}
+          states={bookStates}
+          onItemChanged={q.reload}
+        />
+      )}
 
       {canWrite && (
         <form onSubmit={addPage} className="flex items-end gap-2">

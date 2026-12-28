@@ -14,7 +14,7 @@ import { cardClass, pageClass } from "@/components/ui/styles";
 import CopyButton from "@/components/sharing/CopyButton";
 import { useReadOnly, useScopedRouter } from "@/lib/viewing";
 import { useHashTarget } from "@/lib/useHashTarget";
-import { SendManyButton } from "@/components/snr/SnrItemBar";
+import SnrItemBar, { SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useDraftId, useOwnerId } from "@/lib/me";
@@ -54,6 +54,8 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const snrStates = useItemStates("place");
+  // the folder itself (or the single-locations list) as one item: send a copy, links, history
+  const folderStates = useItemStates("folder");
 
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
@@ -153,6 +155,18 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
         <p className="text-sm text-muted">
           Places saved without a folder. They still show up in their district and in the Map builder.
         </p>
+      )}
+
+      {canWrite && title && (
+        <SnrItemBar
+          kind="folder"
+          id={folderId ?? undefined}
+          scope={folderId ? undefined : "single"}
+          title={title}
+          meta={`${places.length} place${places.length === 1 ? "" : "s"}`}
+          states={folderStates}
+          onItemChanged={load}
+        />
       )}
 
       <div className="flex gap-2">
