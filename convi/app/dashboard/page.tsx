@@ -34,8 +34,8 @@ export default async function DashboardPage() {
   const name = (profile?.display_name as string | undefined) || user.email?.split("@")[0] || "";
   const role = (profile?.role as Role | undefined) ?? null;
 
-  // invitations addressed to me (0 when the sharing migration isn't applied yet)
-  const { data: pendingCount } = await supabase.rpc("pending_invitation_count");
+  // invitations addressed to me + access requests to answer (0 when the sharing migration isn't applied yet)
+  const { data: pendingCount } = await supabase.rpc("sharing_badge_count");
   const pending = typeof pendingCount === "number" ? pendingCount : 0;
 
   const bigBtn =

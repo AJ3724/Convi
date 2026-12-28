@@ -9,8 +9,7 @@ import { cardClass, cx, pageClass } from "@/components/ui/styles";
 import { api } from "@/lib/api";
 import { hardNavigate } from "@/lib/session";
 import { useMe } from "@/lib/me";
-import { permissionLabel, type InviteItem } from "@/lib/sharing/client";
-import { KIND_ICON, KIND_LABEL, TOKEN_RE } from "@/lib/sharing/kinds";
+import { SECTION_ICON, SECTION_LABEL, TOKEN_RE, sortSections, type Section } from "@/lib/sharing/kinds";
 
 type Preview = {
   id: string;
@@ -20,7 +19,9 @@ type Preview = {
   member_count: number;
   expires_at: string;
   locked: boolean;
-  items: InviteItem[];
+  sections: Section[]; // direct: what the inviter lets you open
+  allow_copy: boolean;
+  group_access: { name: string; sections: Section[] }[]; // group: shown to people who join later
 };
 
 // Opening a link never grants anything: it shows who invites and exactly what, then asks.
@@ -73,7 +74,8 @@ export default function InvitePage() {
             </Button>
           }
         >
-          You&apos;ll find it under Sharing → Shared with me.
+          You&apos;ll find their screens under Sharing → Shared with me. Nothing of yours is visible to anyone until you
+          turn it on in Sharing → My access settings.
         </EmptyState>
       ) : done === "declined" ? (
         <EmptyState icon="👋" title="Invitation declined." action={<ButtonLink href="/dashboard">Home</ButtonLink>} />
@@ -94,30 +96,47 @@ export default function InvitePage() {
                 {preview.member_count === 1 ? "" : "s"}).
               </>
             ) : (
-              <>wants to share this with you:</>
+              <>wants to connect with you.</>
             )}
           </p>
 
           {preview.type === "group" ? (
-            <ul className="list-disc space-y-1 pl-5 text-sm">
-              <li>Members see each other&apos;s names.</li>
-              <li>You&apos;ll see what members choose to share with the group, and you choose what you share.</li>
-              <li>Nothing of yours is shared by joining. You can leave at any time.</li>
-            </ul>
+            <div className="space-y-2 text-sm">
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Members see each other&apos;s names.</li>
+                <li>Each member decides what the others may open of theirs. Nothing of yours is shown by joining.</li>
+                <li>You can leave at any time; access then ends both ways.</li>
+              </ul>
+              {preview.group_access.length > 0 && (
+                <div className="rounded-xl bg-gray-100 p-3 dark:bg-zinc-800">
+                  <p className="font-medium">When you join you&apos;ll be able to open:</p>
+                  <ul className="mt-1 space-y-1">
+                    {preview.group_access.map((g, i) => (
+                      <li key={i}>
+                        {g.name}: {sortSections(g.sections).map((s) => `${SECTION_ICON[s]} ${SECTION_LABEL[s]}`).join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           ) : (
-            <ul className="space-y-2">
-              {preview.items.map((it, i) => (
-                <li key={i} className="rounded-xl bg-gray-100 p-3 dark:bg-zinc-800">
-                  <p className="font-medium">
-                    {KIND_ICON[it.kind]} {it.title ?? KIND_LABEL[it.kind]}
-                  </p>
-                  <p className="text-sm text-muted">
-                    {KIND_LABEL[it.kind]} · {permissionLabel(it.permission)}
-                    {it.allow_copy ? " · you may copy it to your account" : ""}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-2">
+              <p className="text-sm">You&apos;ll be able to open these screens of theirs, read-only:</p>
+              {preview.sections.length === 0 ? (
+                <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-800">Nothing yet. They can turn sections on later.</p>
+              ) : (
+                <ul className="grid grid-cols-2 gap-2">
+                  {sortSections(preview.sections).map((s) => (
+                    <li key={s} className="rounded-xl bg-gray-100 p-3 font-medium dark:bg-zinc-800">
+                      {SECTION_ICON[s]} {SECTION_LABEL[s]}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {preview.allow_copy && <p className="text-sm text-muted">You may copy things into your own account.</p>}
+              <p className="text-xs text-muted">Accepting shows them nothing of yours. You choose that yourself, later.</p>
+            </div>
           )}
 
           <p className="text-xs text-muted">Valid until {new Date(preview.expires_at).toLocaleString()}.</p>
