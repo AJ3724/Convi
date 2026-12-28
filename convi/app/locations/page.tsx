@@ -8,6 +8,9 @@ import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
 import CopyButton from "@/components/sharing/CopyButton";
 import { useReadOnly } from "@/lib/viewing";
+import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
+import { useHashTarget } from "@/lib/useHashTarget";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -70,6 +73,8 @@ export default function LocationsPage() {
   });
   const items = lq.data ?? [];
   const load = lq.reload;
+  const snrStates = useItemStates("hot_location");
+  const highlight = useHashTarget(!lq.loading, items.map((l) => l.id), (id) => setOpenId(id), "loc");
 
   function locate() {
     setGeoError("");
@@ -245,14 +250,19 @@ export default function LocationsPage() {
       {lq.loading && <ListSkeleton rows={3} />}
 
       {items.length > 0 && (
-        <input
-          type="search"
-          aria-label="Search hot locations"
-          className={input}
-          placeholder="Search name or description"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="flex gap-2">
+          <input
+            type="search"
+            aria-label="Search hot locations"
+            className={`${input} min-w-0 flex-1`}
+            placeholder="Search name or description"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {!readOnly && (
+            <SendManyButton states={snrStates} choices={items.map((l) => ({ kind: "hot_location" as const, id: l.id, title: l.name }))} />
+          )}
+        </div>
       )}
 
       <ul className="space-y-3">
@@ -262,7 +272,10 @@ export default function LocationsPage() {
           return (
             <li
               key={l.id}
-              className="overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700"
+              id={`loc-${l.id}`}
+              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700 ${
+                highlight === l.id ? "ring-2 ring-indigo-500" : ""
+              }`}
             >
               <button
                 type="button"
@@ -278,6 +291,7 @@ export default function LocationsPage() {
                   <span className="block text-xs text-muted">
                     {new Date(l.created_at).toLocaleString()}
                   </span>
+                  <LinkMarker states={snrStates} id={l.id} />
                 </span>
                 <span
                   className={`shrink-0 text-muted transition-transform ${
@@ -353,6 +367,9 @@ export default function LocationsPage() {
                             Delete
                           </Button>
                         </div>
+                      )}
+                      {!readOnly && (
+                        <SnrItemBar kind="hot_location" id={l.id} title={l.name} states={snrStates} onItemChanged={load} />
                       )}
                     </>
                   )}

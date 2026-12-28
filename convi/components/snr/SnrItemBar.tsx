@@ -6,7 +6,7 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cx } from "@/components/ui/styles";
-import SendSheet from "@/components/snr/SendSheet";
+import SendSheet, { type SendItem } from "@/components/snr/SendSheet";
 import ChangesSheet from "@/components/snr/ChangesSheet";
 import HistorySheet from "@/components/snr/HistorySheet";
 import { api } from "@/lib/api";
@@ -20,6 +20,49 @@ export function linkText(l: LinkInfo) {
   else if (l.changed) parts.push("you have changes to send");
   if (l.outgoing) parts.push("sent, waiting for review");
   return parts.join(" · ");
+}
+
+// The small marker for a collapsed card (not a button: the card itself opens on tap)
+export function LinkMarker({ states, id }: { states: ItemStates; id: string }) {
+  if (!states.enabled) return null;
+  const links = states.links.get(id) ?? [];
+  if (links.length === 0) return null;
+  return (
+    <>
+      {links.map((l) => (
+        <span
+          key={l.link_id}
+          className={cx("block text-xs", l.waiting ? "font-medium text-amber-800 dark:text-amber-300" : "text-indigo-800 dark:text-indigo-300")}
+        >
+          {linkText(l)}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// "📨 Send…" for a whole list: tick the items to send
+export function SendManyButton({ states, choices }: { states: ItemStates; choices: SendItem[] }) {
+  const [open, setOpen] = useState(false);
+  if (!states.enabled || choices.length === 0) return null;
+  return (
+    <>
+      <Button className="shrink-0" onClick={() => setOpen(true)} aria-label="Send items to someone">
+        📨 Send…
+      </Button>
+      {open && (
+        <SendSheet
+          open
+          onClose={() => {
+            setOpen(false);
+            clearSnrCache();
+            states.reload();
+          }}
+          choices={choices}
+        />
+      )}
+    </>
+  );
 }
 
 // Send & review controls for one item in my own lists. Renders nothing while viewing
@@ -113,11 +156,9 @@ export default function SnrItemBar({
                 setChanges(openLink);
                 setOpenLink(null);
               }}
-              disabled={!openLink.changed}
             >
               ✏️ Send my changes to {openLink.peer_name}
             </Button>
-            {!openLink.changed && <p className="text-xs text-muted">Nothing changed since your last exchange.</p>}
             <Button variant="danger" onClick={() => unlink(openLink)}>
               Unlink
             </Button>

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "@/components/AppLink";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import PlaceForm from "@/components/PlaceForm";
+import SnrItemBar, { LinkMarker } from "@/components/snr/SnrItemBar";
+import type { ItemStates } from "@/lib/snr/client";
 import { buttonClass } from "@/components/ui/styles";
 import {
   SINGLE_LABEL,
@@ -31,6 +33,8 @@ type Props = {
   showCadaster?: boolean; // district pages already group by cadaster
   showFolder?: boolean; // folder name line and "Open folder" link
   folders?: FolderRef[]; // offer moving the place to another folder
+  snr?: ItemStates; // Send & review markers and actions (my own places only)
+  onItemChanged?: () => void;
 };
 
 export default function PlaceCard({
@@ -43,6 +47,8 @@ export default function PlaceCard({
   showCadaster = true,
   showFolder = false,
   folders,
+  snr,
+  onItemChanged,
 }: Props) {
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -100,6 +106,7 @@ export default function PlaceCard({
               {folder ? `📁 ${folder.name}` : `📍 ${SINGLE_LABEL}`}
             </span>
           )}
+          {snr && <LinkMarker states={snr} id={p.id} />}
         </span>
         <span
           className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
@@ -174,6 +181,9 @@ export default function PlaceCard({
                   </button>
                 )}
               </div>
+              {snr && onSave && (
+                <SnrItemBar kind="place" id={p.id} title={p.name} states={snr} onItemChanged={onItemChanged} />
+              )}
             </>
           )}
         </div>

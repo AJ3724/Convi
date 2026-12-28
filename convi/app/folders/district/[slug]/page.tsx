@@ -7,6 +7,7 @@ import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
+import { useItemStates } from "@/lib/snr/client";
 import PageHeader from "@/components/PageHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -40,6 +41,7 @@ export default function DistrictPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useScopedRouter();
   const readOnly = useReadOnly();
+  const snrStates = useItemStates("place");
   const supabase = useMemo(() => createClient(), []);
 
   const isUnassigned = slug === "unassigned";
@@ -201,6 +203,7 @@ export default function DistrictPage() {
                 highlight={highlightId === p.id}
                 showCadaster={false}
                 showFolder
+                snr={readOnly ? undefined : snrStates}
               />
             ))}
           </ul>

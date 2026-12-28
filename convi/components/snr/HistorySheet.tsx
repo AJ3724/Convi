@@ -9,6 +9,8 @@ import { useToast } from "@/components/ui/Toast";
 import { cardClass } from "@/components/ui/styles";
 import DiffView from "@/components/snr/DiffView";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/me";
+import { dropMapDraft } from "@/lib/places";
 import { diff } from "@/lib/snr/diff";
 import { clearSnrCache, snr, type History, type Version } from "@/lib/snr/client";
 import type { Kind } from "@/lib/snr/kinds";
@@ -36,6 +38,7 @@ export default function HistorySheet({
 }) {
   const dialogs = useDialogs();
   const toast = useToast();
+  const me = useMe();
   const [data, setData] = useState<History | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -70,6 +73,7 @@ export default function HistorySheet({
       return load();
     }
     clearSnrCache();
+    if (kind === "saved_map" && me.id) dropMapDraft(me.id, itemId);
     toast.success("Restored.");
     onRestored?.();
     onClose();

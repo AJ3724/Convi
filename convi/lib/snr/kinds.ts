@@ -117,6 +117,6 @@ export function itemHref(kind: Kind, id: string, parentId?: string | null): stri
     case "page":
       return parentId ? `/notes/${parentId}/${id}` : "/notes";
     case "saved_map":
-      return `/map?map=${id}`;
+      return "/map"; // the saved maps list is at the top of the Map builder
   }
 }

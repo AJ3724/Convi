@@ -249,6 +249,18 @@ export function readDraft(ownerId: string): string | null {
   }
 }
 
+// A saved map changed on the server (changes accepted, version restored): forget the Map
+// builder's draft of it, so autosave can't write the older stops back over it
+export function dropMapDraft(ownerId: string, mapId: string) {
+  try {
+    const key = draftKeyFor(ownerId);
+    const raw = localStorage.getItem(key);
+    if (raw && (JSON.parse(raw) as { mapId?: string | null }).mapId === mapId) localStorage.removeItem(key);
+  } catch {
+    // no storage: nothing to drop
+  }
+}
+
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
 export async function sendToMapBuilder(

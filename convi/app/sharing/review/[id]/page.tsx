@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { cardClass, cx, pageClass } from "@/components/ui/styles";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { dropMapDraft } from "@/lib/places";
 import { diff, type Change, type Child } from "@/lib/snr/diff";
 import { COLLS, FIELDS, KIND_ICON, KIND_LABEL, itemHref } from "@/lib/snr/kinds";
 import { UUID_RE } from "@/lib/sharing/kinds";
@@ -121,6 +122,7 @@ export default function ReviewPage() {
       return load(); // e.g. the item changed in another tab: show the fresh comparison
     }
     clearSnrCache();
+    if (r.kind === "saved_map" && r.item_id && me.id) dropMapDraft(me.id, r.item_id);
     toast.success(res.data.status === "accepted" ? "Changes applied." : "Selected changes applied.");
     router.push(r.item_id ? itemHref(r.kind, r.item_id, r.parent_id) : "/sharing?tab=send");
   }

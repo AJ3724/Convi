@@ -14,6 +14,8 @@ import { cardClass, pageClass } from "@/components/ui/styles";
 import CopyButton from "@/components/sharing/CopyButton";
 import { useReadOnly, useScopedRouter } from "@/lib/viewing";
 import { useHashTarget } from "@/lib/useHashTarget";
+import { SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useDraftId, useOwnerId } from "@/lib/me";
 import {
@@ -51,6 +53,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const snrStates = useItemStates("place");
 
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
@@ -163,6 +166,9 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
           onChange={(e) => setSearch(e.target.value)}
         />
         {canWrite && (
+          <SendManyButton states={snrStates} choices={places.map((p) => ({ kind: "place" as const, id: p.id, title: p.name }))} />
+        )}
+        {canWrite && (
           <Button
             variant={showForm ? "secondary" : "primary"}
             className="shrink-0"
@@ -208,6 +214,8 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
             onDelete={canWrite ? () => removePlace(p) : undefined}
             highlight={highlightId === p.id}
             folders={readOnly ? undefined : folders}
+            snr={canWrite ? snrStates : undefined}
+            onItemChanged={pq.reload}
           />
         ))}
       </ul>
