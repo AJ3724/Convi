@@ -367,7 +367,7 @@ function AccountSheet({
     const choice = await dialogs.choose({
       title: `Delete ${a!.email}?`,
       message:
-        "This permanently deletes the account AND all of its data: notes, contacts, folders, places, maps and reminders. It can't be undone.\n\nYou can export the data first, or disable the account instead, which keeps everything.",
+        "This permanently deletes the account AND all of its data: notes, contacts, folders, places, maps and reminders. Everything they shared stops being shared, and groups they own are deleted. It can't be undone.\n\nYou can export the data first, or disable the account instead, which keeps everything.",
       confirmLabel: "Continue to delete",
       altLabel: "Disable instead",
       danger: true,

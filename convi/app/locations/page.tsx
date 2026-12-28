@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useOwnerId } from "@/lib/me";
 import { copyText } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import ShareButton from "@/components/sharing/ShareButton";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -54,10 +56,13 @@ export default function LocationsPage() {
   const [eName, setEName] = useState("");
   const [eDesc, setEDesc] = useState("");
 
-  const lq = useCachedQuery<Loc[]>("hot_locations", async () => {
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const lq = useCachedQuery<Loc[]>(owner ? "hot_locations" : null, async () => {
     const { data, error } = await supabase
       .from("hot_locations")
       .select("id, name, description, latitude, longitude, accuracy_m, created_at")
+      .eq("user_id", owner!)
       .order("created_at", { ascending: false });
     return error ? { data: null, error: error.message } : { data: (data ?? []) as Loc[], error: null };
   });
@@ -166,7 +171,11 @@ export default function LocationsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="🔥 Hot locations" back="/dashboard" />
+      <PageHeader
+        title="🔥 Hot locations"
+        back="/dashboard"
+        actions={<ShareButton target={{ kind: "hot_locations", title: "Hot locations" }} />}
+      />
 
       {/* Capture */}
       {!pos ? (

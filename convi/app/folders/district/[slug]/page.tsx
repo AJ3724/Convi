@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
 import PageHeader from "@/components/PageHeader";
+import ShareButton from "@/components/sharing/ShareButton";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -14,7 +15,7 @@ import { useToast } from "@/components/ui/Toast";
 import { chipClass, pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
-import { dataOwnerId, useMe } from "@/lib/me";
+import { dataOwnerId, useMe, useOwnerId } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -52,8 +53,10 @@ export default function DistrictPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const pq = useCachedQuery<Row[]>(unknown ? null : `places:district:${slug}`, async () => {
-    let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(id, name)`);
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const pq = useCachedQuery<Row[]>(unknown || !owner ? null : `places:district:${slug}`, async () => {
+    let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(id, name)`).eq("user_id", owner!);
     query = district ? query.eq("district", district) : query.is("district", null);
     const { data, error } = await query;
     return error ? { data: null, error: dbError(error.message) } : { data: (data ?? []) as unknown as Row[], error: null };
@@ -134,7 +137,11 @@ export default function DistrictPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title={`🏙 ${title}`} back="/folders" />
+      <PageHeader
+        title={`🏙 ${title}`}
+        back="/folders"
+        actions={district ? <ShareButton target={{ kind: "district", refKey: district, title: district }} /> : undefined}
+      />
 
       {isUnassigned && (
         <p className="text-sm text-muted">

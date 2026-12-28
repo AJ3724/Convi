@@ -15,6 +15,8 @@ import { planTrip, type Leg } from "@/lib/routing";
 import type { MapPoint } from "@/components/RouteMap";
 import { SINGLE_LABEL, draftKeyFor, googlePinUrl, readDraft } from "@/lib/places";
 import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/StopInfoSheet";
+import ShareButton from "@/components/sharing/ShareButton";
+import { sharing } from "@/lib/sharing/client";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
@@ -34,6 +36,7 @@ type Item = {
   lat: number;
   lng: number;
   source: string;
+  sharedBy?: string; // someone else's place, shared with me (read only here)
 };
 type Stop = { id: string; lat: number; lng: number; itemKey?: string };
 type SavedStop = Stop & { label: string };
@@ -149,6 +152,8 @@ export default function MapBuilderPage() {
   // the draft is kept per account (and per acted-as account)
   const owner = dataOwnerId(me);
   const [loadingItems, setLoadingItems] = useState(true);
+  // also offer places other people share with me (folders, single locations, districts, hot locations)
+  const [withShared, setWithShared] = useState(false);
 
   const [items, setItems] = useState<Item[]>([]);
   // live details of every saved location, by itemKey, for the stop info panel
@@ -190,14 +195,33 @@ export default function MapBuilderPage() {
   /* ---------- loading data ---------- */
 
   const load = useCallback(async () => {
+    if (!owner) return;
     const [pl, hl] = await Promise.all([
       supabase
         .from("places")
         .select(
           "id, folder_id, name, destination, address, description, phone, map_url, district, cadaster, city, latitude, longitude, folders(id, name)"
-        ),
-      supabase.from("hot_locations").select("id, name, description, city, latitude, longitude"),
+        )
+        .eq("user_id", owner!),
+      supabase.from("hot_locations").select("id, name, description, city, latitude, longitude").eq("user_id", owner!),
     ]);
+    // shared rows come from RLS (only what is shared with me); names come from the share list
+    const [sp, sh, who] = withShared
+      ? await Promise.all([
+          supabase
+            .from("places")
+            .select(
+              "id, user_id, folder_id, name, destination, address, description, phone, map_url, district, cadaster, city, latitude, longitude"
+            )
+            .neq("user_id", owner!),
+          supabase
+            .from("hot_locations")
+            .select("id, user_id, name, description, city, latitude, longitude")
+            .neq("user_id", owner!),
+          sharing.sharedWithMe(),
+        ])
+      : [null, null, null];
+    const ownerName = new Map((who?.data ?? []).map((s) => [s.owner_id, s.owner_name]));
     setLoadingItems(false);
     if (pl.error || hl.error) {
       setInfoStatus("error");
@@ -207,13 +231,19 @@ export default function MapBuilderPage() {
     const out: Item[] = [];
     const details = new Map<string, StopInfo>();
     let skipped = 0;
-    for (const p of (pl.data ?? []) as unknown as PlaceRow[]) {
+    const sharedPlaces = ((sp?.data ?? []) as unknown as (PlaceRow & { user_id: string })[]).map((p) => ({
+      ...p,
+      folders: null,
+      sharedBy: ownerName.get(p.user_id) ?? "someone",
+    }));
+    const allPlaces: (PlaceRow & { sharedBy?: string })[] = [...((pl.data ?? []) as unknown as PlaceRow[]), ...sharedPlaces];
+    for (const p of allPlaces) {
       const folder = first(p.folders);
       details.set(`places:${p.id}`, {
         kind: "place",
         id: p.id,
         folderId: p.folder_id,
-        folderName: folder?.name ?? null,
+        folderName: p.sharedBy ? `Shared by ${p.sharedBy}` : (folder?.name ?? null),
         name: p.name,
         destination: p.destination,
         description: p.description,
@@ -237,10 +267,20 @@ export default function MapBuilderPage() {
         city: p.city,
         lat: p.latitude,
         lng: p.longitude,
-        source: p.folder_id ? `📁 ${folder?.name ?? "Folder"}` : `📍 ${SINGLE_LABEL}`,
+        source: p.sharedBy
+          ? `👥 ${p.sharedBy}`
+          : p.folder_id
+            ? `📁 ${folder?.name ?? "Folder"}`
+            : `📍 ${SINGLE_LABEL}`,
+        sharedBy: p.sharedBy,
       });
     }
-    for (const h of (hl.data ?? []) as unknown as HotRow[]) {
+    const sharedHot = ((sh?.data ?? []) as unknown as (HotRow & { user_id: string })[]).map((h) => ({
+      ...h,
+      sharedBy: ownerName.get(h.user_id) ?? "someone",
+    }));
+    const allHot: (HotRow & { sharedBy?: string })[] = [...((hl.data ?? []) as unknown as HotRow[]), ...sharedHot];
+    for (const h of allHot) {
       details.set(`hot_locations:${h.id}`, {
         kind: "hot",
         id: h.id,
@@ -258,19 +298,22 @@ export default function MapBuilderPage() {
         city: h.city,
         lat: h.latitude,
         lng: h.longitude,
-        source: "🔥 Hot location",
+        source: h.sharedBy ? `👥 ${h.sharedBy} · 🔥` : "🔥 Hot location",
+        sharedBy: h.sharedBy,
       });
     }
     setItems(out);
     setInfo(details);
     setInfoStatus("ready");
     setHidden(skipped);
-  }, [supabase]);
+  }, [supabase, owner, withShared]);
 
   const loadMaps = useCallback(async () => {
+    if (!owner) return;
     const { data, error } = await supabase
       .from("saved_maps")
       .select("id, name, mode, origin, stops, updated_at")
+      .eq("user_id", owner!)
       .order("updated_at", { ascending: false });
     if (error) {
       setMapsError(
@@ -282,7 +325,7 @@ export default function MapBuilderPage() {
     }
     setMapsError("");
     setMaps((data ?? []) as unknown as SavedMap[]);
-  }, [supabase]);
+  }, [supabase, owner]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
@@ -371,6 +414,7 @@ export default function MapBuilderPage() {
   );
 
   async function editCity(it: Item) {
+    if (it.sharedBy) return;
     const v = await dialogs.prompt({
       title: `City for "${it.name}"`,
       label: "City",
@@ -385,7 +429,7 @@ export default function MapBuilderPage() {
   }
 
   async function detectCities() {
-    const missing = items.filter((i) => !norm(i.city));
+    const missing = items.filter((i) => !norm(i.city) && !i.sharedBy);
     if (missing.length === 0) return;
     setError("");
     setDetecting(true);
@@ -812,6 +856,7 @@ export default function MapBuilderPage() {
                 </p>
               </div>
               <button className={btn} onClick={() => openMap(m)}>Open</button>
+              <ShareButton target={{ kind: "saved_map", refId: m.id, title: m.name }} />
               <button className={smallBtn} onClick={() => renameSaved(m)} aria-label="Rename map">
                 ✏️
               </button>
@@ -833,6 +878,17 @@ export default function MapBuilderPage() {
       {/* ===== 1. Pick locations ===== */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">1. Pick locations</h2>
+        {!me.acting && !me.migrationMissing && (
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              type="checkbox"
+              className="h-6 w-6"
+              checked={withShared}
+              onChange={(e) => setWithShared(e.target.checked)}
+            />
+            Include places shared with me (marked 👥 with the owner&apos;s name)
+          </label>
+        )}
 
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           <button
@@ -922,14 +978,16 @@ export default function MapBuilderPage() {
                   </span>
                 </span>
               </label>
-              <button
-                className={smallBtn}
-                onClick={() => editCity(i)}
-                aria-label={`Edit city for ${i.name}`}
-                title="Edit city"
-              >
-                ✏️
-              </button>
+              {!i.sharedBy && (
+                <button
+                  className={smallBtn}
+                  onClick={() => editCity(i)}
+                  aria-label={`Edit city for ${i.name}`}
+                  title="Edit city"
+                >
+                  ✏️
+                </button>
+              )}
             </li>
           ))}
           {!loadingItems && shown.length === 0 && (

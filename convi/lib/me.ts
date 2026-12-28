@@ -76,4 +76,10 @@ export function useMe(): Me {
 }
 
 // The id whose data the pages are showing (the acted-as user, else me): used to key local caches
+// and to filter "my" lists (RLS also returns rows other people shared with me).
 export const dataOwnerId = (m: Me) => m.acting?.id ?? m.id;
+
+// dataOwnerId of the current session, or null while it loads
+export function useOwnerId(): string | null {
+  return dataOwnerId(useMe());
+}

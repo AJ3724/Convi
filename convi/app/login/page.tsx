@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { hardNavigate } from "@/lib/session";
+import { safeNext } from "@/lib/sharing/kinds";
 import { TextField } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { ErrorText } from "@/components/ui/Display";
@@ -21,10 +22,14 @@ export default function LoginPage() {
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    const reason = new URLSearchParams(window.location.search).get("reason");
-    if (reason === "disabled") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "disabled") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once after mount
       setNotice("This account has been disabled. Contact the administrator.");
+    } else if (safeNext(params.get("next"))) {
+      setNotice(
+        "Sign in to see your invitation. No account yet? Accounts are created by the administrator only: ask the person who invited you."
+      );
     }
   }, []);
 
@@ -60,7 +65,8 @@ export default function LoginPage() {
     }
 
     // full load: the proxy checks disabled / must-change and nothing from a previous account stays in memory
-    hardNavigate("/dashboard");
+    // back to the invitation that sent us here, if any (only /invite/<token> is accepted)
+    hardNavigate(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
   }
 
   return (

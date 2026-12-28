@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
+import { useOwnerId } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -23,10 +24,13 @@ export default function RegularFoldersPage() {
   const [color, setColor] = useState("#0ea5e9");
   const [busy, setBusy] = useState(false);
 
-  const fq = useCachedQuery<Folder[]>("folders:list", async () => {
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const fq = useCachedQuery<Folder[]>(owner ? "folders:list" : null, async () => {
     const { data, error } = await supabase
       .from("folders")
       .select("id, name, color, places(count)")
+      .eq("user_id", owner!)
       .order("position")
       .order("created_at");
     return error ? { data: null, error: error.message } : { data: (data ?? []) as Folder[], error: null };

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { DISTRICTS, districtSlug } from "@/lib/areas";
 import { useCachedQuery } from "@/lib/useCachedQuery";
+import { useOwnerId } from "@/lib/me";
 import CustomCadastersManager from "@/components/CustomCadastersManager";
 import PageHeader from "@/components/PageHeader";
 import { ErrorText } from "@/components/ui/Display";
@@ -16,12 +17,15 @@ export default function FoldersHome() {
   const supabase = useMemo(() => createClient(), []);
 
   // One small query (two columns) instead of one count request per district
-  const q = useCachedQuery<Counts>("folders:counts", async () => {
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const q = useCachedQuery<Counts>(owner ? "folders:counts" : null, async () => {
     const rows: { district: string | null; folder_id: string | null }[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await supabase
         .from("places")
         .select("district, folder_id")
+        .eq("user_id", owner!)
         .range(from, from + 999);
       if (error) {
         return {

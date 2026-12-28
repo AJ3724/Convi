@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useOwnerId } from "@/lib/me";
 import { cleanName, findCadaster, nearestCadaster, type CustomCadaster } from "@/lib/areaSearch";
 import {
   deleteCustomCadaster,
@@ -23,6 +24,8 @@ export default function CustomCadastersManager() {
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
 
   useEffect(() => {
     refreshCustomCadasters(); // pick up cadasters added on another device
@@ -40,6 +43,7 @@ export default function CustomCadastersManager() {
     const a = await supabase
       .from("places")
       .update({ cadaster: to, city: to })
+      .eq("user_id", owner!)
       .eq("district", district)
       .eq("cadaster", from)
       .eq("city", from);
@@ -47,6 +51,7 @@ export default function CustomCadastersManager() {
     const b = await supabase
       .from("places")
       .update({ cadaster: to })
+      .eq("user_id", owner!)
       .eq("district", district)
       .eq("cadaster", from);
     return b.error ? dbError(b.error.message) : null;
@@ -56,6 +61,7 @@ export default function CustomCadastersManager() {
     const { count } = await supabase
       .from("places")
       .select("id", { count: "exact", head: true })
+      .eq("user_id", owner!)
       .eq("district", district)
       .eq("cadaster", cadaster);
     return count ?? 0;
