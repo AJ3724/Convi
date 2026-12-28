@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { buttonClass, inputClass } from "@/components/ui/styles";
 import { AREAS, DISTRICTS } from "@/lib/areas";
 import {
   cleanName,
@@ -14,12 +16,9 @@ import { addCustomCadaster, useCustomCadasters } from "@/lib/customCadasters";
 import { coordsFromInput } from "@/lib/mapLinks";
 import type { FolderRef, PlaceFormValues } from "@/lib/places";
 
-const field =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
-const selectField =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-zinc-900 px-3 py-2 text-base";
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
+const field = inputClass;
+const selectField = inputClass;
+const btn = buttonClass("secondary");
 
 type Props = {
   initial?: Partial<PlaceFormValues>;
@@ -32,6 +31,7 @@ type Props = {
 export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, folders }: Props) {
   const init = initial ?? {};
   const { list: custom } = useCustomCadasters();
+  const dialogs = useDialogs();
   const initDistrict = init.district && AREAS[init.district] ? init.district : "";
   const initCadaster = init.cadaster ?? "";
 
@@ -120,14 +120,16 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
       );
     } else {
       const near = nearestCadaster(d, c, custom);
-      if (
-        near &&
-        window.confirm(
-          `Did you mean "${near}"?
-
-OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
-        )
-      ) {
+      const pick = near
+        ? await dialogs.choose({
+            title: `Did you mean "${near}"?`,
+            message: `"${c}" is very close to "${near}" in ${d}.`,
+            confirmLabel: `Use "${near}"`,
+            altLabel: `Save "${c}" as new`,
+          })
+        : "alt";
+      if (pick === "cancel") return;
+      if (pick === "ok" && near) {
         c = near;
         setCadaster(near);
         setCustomOk(false);
@@ -166,7 +168,7 @@ OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
           onBlur={readLink}
           inputMode="url"
         />
-        {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+        {hint && <span className="block text-xs text-muted">{hint}</span>}
       </label>
 
       <label className="block space-y-1">
@@ -227,12 +229,12 @@ OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
                       </span>
                     )}
                   </span>
-                  {!district && <span className="shrink-0 text-xs text-gray-500">{s.district}</span>}
+                  {!district && <span className="shrink-0 text-xs text-muted">{s.district}</span>}
                 </button>
               </li>
             ))}
             {suggestions.length === 0 && (
-              <li className="px-3 py-2 text-sm text-gray-500">No similar cadaster in the list.</li>
+              <li className="px-3 py-2 text-sm text-muted">No similar cadaster in the list.</li>
             )}
             {district && !exact && (
               <li className="border-t border-gray-300 dark:border-gray-700">
@@ -252,7 +254,7 @@ OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
         )}
 
         {!showList && typed && (
-          <p className={`text-xs ${exact || customOk ? "text-gray-500" : "text-amber-600"}`}>
+          <p className={`text-xs ${exact || customOk ? "text-muted" : "text-amber-600"}`}>
             {exact
               ? exactIsCustom
                 ? "✓ From your cadasters"
@@ -332,7 +334,7 @@ OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
         </div>
         <button
           type="button"
-          className="min-h-9 text-sm text-indigo-600 underline"
+          className="min-h-11 text-sm text-indigo-700 underline dark:text-indigo-300"
           onClick={() => {
             if (manual) lastRead.current = ""; // re-read the link on the next save
             setManual(!manual);
@@ -360,13 +362,10 @@ OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
         </label>
       )}
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
       <div className="flex gap-2">
-        <button
-          disabled={busy}
-          className="min-h-12 flex-1 rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
-        >
+        <button disabled={busy} aria-busy={busy || undefined} className={`${buttonClass("primary", "lg")} flex-1`}>
           {busy ? "Saving..." : submitLabel}
         </button>
         {onCancel && (

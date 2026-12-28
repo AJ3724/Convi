@@ -1,65 +1,76 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { cardClass, pageClass } from "@/components/ui/styles";
 
 type Folder = { id: string; name: string; color: string; places: { count: number }[] };
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
 
 export default function RegularFoldersPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [folders, setFolders] = useState<Folder[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [color, setColor] = useState("#0ea5e9");
-  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const fq = useCachedQuery<Folder[]>("folders:list", async () => {
     const { data, error } = await supabase
       .from("folders")
       .select("id, name, color, places(count)")
       .order("position")
       .order("created_at");
-    if (error) setError(error.message);
-    else setFolders((data as Folder[]) ?? []);
-  }, [supabase]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as Folder[], error: null };
+  });
+  const folders = fq.data ?? [];
+  const load = fq.reload;
 
   async function addFolder(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    setBusy(true);
     const { error } = await supabase
       .from("folders")
       .insert({ name: name.trim(), color, position: folders.length });
-    if (error) return setError(error.message);
+    setBusy(false);
+    if (error) return toast.error(error.message);
     setName("");
     load();
   }
 
   async function removeFolder(f: Folder) {
-    if (!confirm(`Delete folder "${f.name}" and all its places?`)) return;
-    await supabase.from("folders").delete().eq("id", f.id);
-    load();
+    const n = f.places?.[0]?.count ?? 0;
+    const ok = await dialogs.confirm({
+      title: `Delete folder "${f.name}"?`,
+      message: n ? `Its ${n} place${n === 1 ? "" : "s"} are deleted too.` : "The folder is empty.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("folders").delete().eq("id", f.id);
+    if (error) return toast.error(error.message);
+    fq.mutate((l) => l.filter((x) => x.id !== f.id));
+    toast.success("Folder deleted.");
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">📁 Regular folders</h1>
-        <Link href="/folders" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title="📁 Regular folders" back="/folders" />
 
-      <form onSubmit={addFolder} className="flex gap-2">
-        <input
-          className={`${input} min-w-0 flex-1`}
+      <form onSubmit={addFolder} className="flex items-end gap-2">
+        <TextField
+          label="New folder name"
+          hideLabel
+          className="min-w-0 flex-1"
           placeholder="New folder name"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -71,18 +82,20 @@ export default function RegularFoldersPage() {
           className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1"
           aria-label="Folder color"
         />
-        <button className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 font-medium text-white">
+        <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!name.trim()}>
           + Add
-        </button>
+        </Button>
       </form>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{fq.error}</ErrorText>
+
+      {fq.loading && <ListSkeleton rows={4} className="h-16" />}
 
       <ul className="space-y-3">
         {folders.map((f) => (
           <li
             key={f.id}
-            className="flex items-center gap-2 rounded-2xl border border-gray-300 p-2 pl-4 dark:border-gray-700"
+            className={`${cardClass} flex items-center gap-2 p-2 pl-4`}
             style={{ borderLeft: `8px solid ${f.color}` }}
           >
             <Link
@@ -90,19 +103,19 @@ export default function RegularFoldersPage() {
               className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold"
             >
               <span className="truncate">📁 {f.name}</span>
-              <span className="shrink-0 text-sm font-normal text-gray-500">
+              <span className="shrink-0 text-sm font-normal text-muted" aria-label={`${f.places?.[0]?.count ?? 0} places`}>
                 {f.places?.[0]?.count ?? 0}
               </span>
             </Link>
-            <button className={`${btn} text-red-500`} onClick={() => removeFolder(f)}>
+            <Button variant="danger" onClick={() => removeFolder(f)} aria-label={`Delete folder ${f.name}`}>
               Delete
-            </button>
+            </Button>
           </li>
         ))}
-        {folders.length === 0 && (
-          <p className="text-gray-500">No folders yet. Create your first one above.</p>
-        )}
       </ul>
+      {!fq.loading && folders.length === 0 && !fq.error && (
+        <EmptyState icon="📁" title="No folders yet">Type a name above and tap + Add to create your first folder.</EmptyState>
+      )}
     </main>
   );
 }

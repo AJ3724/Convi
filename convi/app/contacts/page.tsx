@@ -1,8 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { normalizePhone } from "@/lib/places";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Sheet } from "@/components/ui/Sheet";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { buttonClass, cardClass, pageClass } from "@/components/ui/styles";
 import {
   dialUrl, whatsappUrl, gmailUrl, outlookUrl, outlookWorkUrl, mailtoUrl,
 } from "@/lib/contactActions";
@@ -23,15 +32,13 @@ type Modal =
   | { kind: "email"; contact: Contact }
   | null;
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+const btn = buttonClass("secondary");
 const sheetBtn = "flex min-h-12 items-center justify-center rounded-lg px-2 text-center text-white";
 
 export default function ContactsPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [contacts, setContacts] = useState<Contact[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [showForm, setShowForm] = useState(false);
@@ -42,50 +49,61 @@ export default function ContactsPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
+  const cq = useCachedQuery<Contact[]>("contacts", async () => {
     const { data, error } = await supabase
       .from("contacts")
       .select("*, contact_phones(*), contact_emails(*)")
       .order("name");
-    if (error) setError(error.message);
-    else setContacts((data as Contact[]) ?? []);
-  }, [supabase]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as Contact[], error: null };
+  });
+  const contacts = cq.data ?? [];
+  const load = cq.reload;
 
   async function addContact(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
-    const cleanPhone = phone.replace(/[\s()-]/g, "");
-    if (cleanPhone && !/^\+[1-9]\d{6,14}$/.test(cleanPhone)) {
-      setError("Phone must start with + and country code, e.g. +96171123456");
-      return;
-    }
+    if (!name.trim()) return setError("Enter a name.");
+    // same rules as places: 03 123 456 becomes +9613123456
+    const ph = normalizePhone(phone);
+    if (ph.error) return setError(ph.error);
+    const cleanPhone = ph.value;
+    const mail = email.trim();
+    if (mail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return setError("That email doesn't look valid.");
 
+    setSaving(true);
     const { data: c, error: cErr } = await supabase
       .from("contacts")
       .insert({ name: name.trim(), notes: notes.trim() || null })
       .select("id")
       .single();
-    if (cErr || !c) return setError(cErr?.message ?? "Could not save contact");
+    if (cErr || !c) {
+      setSaving(false);
+      return setError(cErr?.message ?? "Could not save contact");
+    }
 
+    // if a phone or email fails, remove the half-saved contact
+    const fail = async (msg: string) => {
+      await supabase.from("contacts").delete().eq("id", c.id);
+      setSaving(false);
+      setError(msg);
+    };
     if (cleanPhone) {
       const { error: pErr } = await supabase
         .from("contact_phones")
         .insert({ contact_id: c.id, number_e164: cleanPhone });
-      if (pErr) return setError(pErr.message);
+      if (pErr) return fail(pErr.message);
     }
-    if (email.trim()) {
+    if (mail) {
       const { error: eErr } = await supabase
         .from("contact_emails")
-        .insert({ contact_id: c.id, email: email.trim() });
-      if (eErr) return setError(eErr.message);
+        .insert({ contact_id: c.id, email: mail });
+      if (eErr) return fail(eErr.message);
     }
+    setSaving(false);
+    toast.success("Contact saved.");
 
     setName(""); setPhone(""); setEmail(""); setNotes("");
     setShowForm(false);
@@ -93,14 +111,23 @@ export default function ContactsPage() {
   }
 
   async function toggleFavorite(c: Contact) {
-    await supabase.from("contacts").update({ is_favorite: !c.is_favorite }).eq("id", c.id);
-    load();
+    const flip = (v: boolean) =>
+      cq.mutate((l) => l.map((x) => (x.id === c.id ? { ...x, is_favorite: v } : x)));
+    flip(!c.is_favorite); // instant, undone if the save fails
+    const { error } = await supabase.from("contacts").update({ is_favorite: !c.is_favorite }).eq("id", c.id);
+    if (error) {
+      flip(c.is_favorite);
+      toast.error(error.message);
+    }
   }
 
   async function remove(c: Contact) {
-    if (!confirm(`Delete ${c.name}?`)) return;
-    await supabase.from("contacts").delete().eq("id", c.id);
-    load();
+    const ok = await dialogs.confirm({ title: `Delete ${c.name}?`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    const { error } = await supabase.from("contacts").delete().eq("id", c.id);
+    if (error) return toast.error(error.message);
+    cq.mutate((l) => l.filter((x) => x.id !== c.id));
+    toast.success("Contact deleted.");
   }
 
   const q = search.toLowerCase();
@@ -114,59 +141,83 @@ export default function ContactsPage() {
     .sort((a, b) => Number(b.is_favorite) - Number(a.is_favorite));
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Contacts</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title="Contacts" back="/dashboard" />
 
       <div className="flex gap-2">
-        <input
-          className={`${input} min-w-0 flex-1`}
+        <TextField
+          label="Search contacts"
+          hideLabel
+          type="search"
+          className="min-w-0 flex-1"
           placeholder="Search name, phone or email"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button className={`${btn} shrink-0`} onClick={() => setShowForm(!showForm)}>
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          className="shrink-0"
+          onClick={() => setShowForm(!showForm)}
+          aria-expanded={showForm}
+        >
           {showForm ? "Cancel" : "+ Add"}
-        </button>
+        </Button>
       </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{cq.error}</ErrorText>
 
       {showForm && (
         <form
           onSubmit={addContact}
-          className="space-y-3 rounded-2xl border border-gray-300 p-4 dark:border-gray-700"
+          className={`${cardClass} space-y-3 p-4`}
+          noValidate
         >
-          <input className={input} required placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-          <input className={input} type="tel" inputMode="tel" placeholder="Phone, e.g. +96171123456" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <input className={input} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className={input} placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          <button className="min-h-12 w-full rounded-lg bg-indigo-600 font-medium text-white">
+          <TextField label="Name" required autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+          <TextField
+            label="Phone"
+            type="tel"
+            inputMode="tel"
+            placeholder="03 123 456 or +96171123456"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          <TextField
+            label="Email"
+            type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <TextField label="Notes" placeholder="Optional" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <ErrorText>{error}</ErrorText>
+          <Button type="submit" variant="primary" size="lg" className="w-full" loading={saving} loadingText="Saving...">
             Save contact
-          </button>
+          </Button>
         </form>
       )}
 
+      {cq.loading && <ListSkeleton rows={4} className="h-28" />}
+
       <ul className="space-y-3">
         {shown.map((c) => (
-          <li key={c.id} className="space-y-3 rounded-2xl border border-gray-300 p-4 dark:border-gray-700">
+          <li key={c.id} className={`${cardClass} space-y-3 p-4`}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-words font-semibold">{c.name}</p>
                 {c.contact_phones.map((p) => (
-                  <p key={p.id} className="text-sm text-gray-500">{p.number_e164}</p>
+                  <p key={p.id} className="text-sm text-muted">{p.number_e164}</p>
                 ))}
                 {c.contact_emails.map((m) => (
-                  <p key={m.id} className="break-all text-sm text-gray-500">{m.email}</p>
+                  <p key={m.id} className="break-all text-sm text-muted">{m.email}</p>
                 ))}
-                {c.notes && <p className="text-sm italic text-gray-500">{c.notes}</p>}
+                {c.notes && <p className="text-sm italic text-muted">{c.notes}</p>}
               </div>
               <button
                 onClick={() => toggleFavorite(c)}
-                aria-label="Favorite"
-                className="-m-2 shrink-0 p-2 text-2xl leading-none"
+                aria-label={`Favorite ${c.name}`}
+                aria-pressed={c.is_favorite}
+                className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-2xl leading-none text-amber-500"
               >
                 {c.is_favorite ? "★" : "☆"}
               </button>
@@ -182,32 +233,32 @@ export default function ContactsPage() {
                   ✉️ Email
                 </button>
               )}
-              <button className={`${btn} ml-auto text-red-500`} onClick={() => remove(c)}>
+              <Button variant="danger" className="ml-auto" onClick={() => remove(c)} aria-label={`Delete ${c.name}`}>
                 Delete
-              </button>
+              </Button>
             </div>
           </li>
         ))}
-        {shown.length === 0 && <p className="text-gray-500">No contacts yet.</p>}
       </ul>
+      {!cq.loading && shown.length === 0 && !cq.error && (
+        <EmptyState
+          icon="👤"
+          title={contacts.length ? "No contact matches your search." : "No contacts yet"}
+          action={!contacts.length && !showForm ? <Button variant="primary" onClick={() => setShowForm(true)}>+ Add a contact</Button> : undefined}
+        />
+      )}
 
-      {modal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
-          onClick={() => setModal(null)}
-        >
-          <div
-            className="max-h-[90dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] dark:bg-zinc-900 sm:rounded-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="break-words text-lg font-semibold">
-              {modal.kind === "call" ? "Call" : "Email"} {modal.contact.name}
-            </h2>
-
+      <Sheet
+        open={!!modal}
+        onClose={() => setModal(null)}
+        title={modal ? `${modal.kind === "call" ? "Call" : "Email"} ${modal.contact.name}` : ""}
+      >
+        {modal && (
+          <>
             {modal.kind === "call" &&
               modal.contact.contact_phones.map((p) => (
                 <div key={p.id} className="space-y-2">
-                  <p className="text-sm text-gray-500">{p.number_e164}</p>
+                  <p className="text-sm text-muted">{p.number_e164}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <a href={dialUrl(p.number_e164)} className={`${sheetBtn} bg-indigo-600`}>
                       Dial
@@ -227,7 +278,7 @@ export default function ContactsPage() {
             {modal.kind === "email" &&
               modal.contact.contact_emails.map((m) => (
                 <div key={m.id} className="space-y-2">
-                  <p className="break-all text-sm text-gray-500">{m.email}</p>
+                  <p className="break-all text-sm text-muted">{m.email}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <a href={gmailUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-red-600`}>
                       Gmail
@@ -245,12 +296,9 @@ export default function ContactsPage() {
                 </div>
               ))}
 
-            <button className={`${btn} w-full`} onClick={() => setModal(null)}>
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Sheet>
     </main>
   );
 }

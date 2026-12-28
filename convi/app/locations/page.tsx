@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { copyText } from "@/lib/places";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { buttonClass, cardClass, inputClass, pageClass } from "@/components/ui/styles";
 
 type Loc = {
   id: string;
@@ -15,10 +22,8 @@ type Loc = {
 };
 type Pos = { lat: number; lng: number; acc: number };
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+const btn = buttonClass("secondary");
+const input = inputClass;
 
 const coordText = (l: { latitude: number; longitude: number }) =>
   `${l.latitude.toFixed(6)}, ${l.longitude.toFixed(6)}`;
@@ -29,7 +34,8 @@ const whatsappShare = (l: Loc) =>
 
 export default function LocationsPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [items, setItems] = useState<Loc[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -48,19 +54,15 @@ export default function LocationsPage() {
   const [eName, setEName] = useState("");
   const [eDesc, setEDesc] = useState("");
 
-  const load = useCallback(async () => {
+  const lq = useCachedQuery<Loc[]>("hot_locations", async () => {
     const { data, error } = await supabase
       .from("hot_locations")
       .select("id, name, description, latitude, longitude, accuracy_m, created_at")
       .order("created_at", { ascending: false });
-    if (error) setError(error.message);
-    else setItems((data as Loc[]) ?? []);
-  }, [supabase]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as Loc[], error: null };
+  });
+  const items = lq.data ?? [];
+  const load = lq.reload;
 
   function locate() {
     setGeoError("");
@@ -99,6 +101,7 @@ export default function LocationsPage() {
     e.preventDefault();
     if (!pos) return;
     setError("");
+    if (!name.trim()) return setError("Enter a name for this location.");
     setSaving(true);
     const { error } = await supabase.from("hot_locations").insert({
       name: name.trim(),
@@ -110,6 +113,7 @@ export default function LocationsPage() {
     setSaving(false);
     if (error) return setError(error.message);
     cancelCapture();
+    toast.success("Location saved.");
     load();
   }
 
@@ -137,19 +141,17 @@ export default function LocationsPage() {
   }
 
   async function remove(l: Loc) {
-    if (!confirm(`Delete "${l.name}"?`)) return;
-    await supabase.from("hot_locations").delete().eq("id", l.id);
+    const ok = await dialogs.confirm({ title: `Delete "${l.name}"?`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    const { error } = await supabase.from("hot_locations").delete().eq("id", l.id);
+    if (error) return toast.error(error.message);
     setOpenId(null);
-    load();
+    lq.mutate((list) => list.filter((x) => x.id !== l.id));
+    toast.success("Location deleted.");
   }
 
   async function copyCoords(l: Loc) {
-    const text = coordText(l);
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      window.prompt("Copy the coordinates:", text);
-    }
+    await copyText(coordText(l));
     setCopied(l.id);
     setTimeout(() => setCopied(null), 1500);
   }
@@ -163,11 +165,8 @@ export default function LocationsPage() {
   );
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">🔥 Hot locations</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title="🔥 Hot locations" back="/dashboard" />
 
       {/* Capture */}
       {!pos ? (
@@ -179,19 +178,20 @@ export default function LocationsPage() {
           >
             {locating ? "Getting your location..." : "📍 Save my current location"}
           </button>
-          {geoError && <p className="text-sm text-red-500">{geoError}</p>}
+          <ErrorText>{geoError}</ErrorText>
         </div>
       ) : (
         <form
           onSubmit={save}
-          className="space-y-3 rounded-2xl border border-gray-300 p-4 dark:border-gray-700"
+          className={`${cardClass} space-y-3 p-4`}
+          noValidate
         >
           <div>
             <p className="text-sm font-medium">📍 Location found</p>
-            <p className="font-mono text-sm text-gray-500">
+            <p className="font-mono text-sm text-muted">
               {pos.lat.toFixed(6)}, {pos.lng.toFixed(6)}
             </p>
-            <p className="text-xs text-gray-500">Accuracy: about ±{Math.round(pos.acc)} m</p>
+            <p className="text-xs text-muted">Accuracy: about ±{Math.round(pos.acc)} m</p>
             {pos.acc > 100 && (
               <p className="mt-1 text-xs text-amber-600">
                 Low accuracy. Tap “Refresh location”, ideally outdoors, before saving.
@@ -203,7 +203,8 @@ export default function LocationsPage() {
             className={input}
             required
             autoFocus
-            placeholder="Address name, e.g. Parking spot"
+            aria-label="Name"
+            placeholder="Name, e.g. Parking spot"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -211,17 +212,15 @@ export default function LocationsPage() {
             className={`${input} resize-none`}
             rows={2}
             placeholder="Description (optional)"
+            aria-label="Description (optional)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
 
           <div className="flex gap-2">
-            <button
-              disabled={saving}
-              className="min-h-12 flex-1 rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
-            >
-              {saving ? "Saving..." : "Save"}
-            </button>
+            <Button type="submit" variant="primary" size="lg" className="flex-1" loading={saving} loadingText="Saving...">
+              Save
+            </Button>
             <button type="button" className={btn} onClick={locate} disabled={locating}>
               {locating ? "..." : "Refresh location"}
             </button>
@@ -229,14 +228,18 @@ export default function LocationsPage() {
               Cancel
             </button>
           </div>
-          {geoError && <p className="text-sm text-red-500">{geoError}</p>}
+          <ErrorText>{geoError}</ErrorText>
         </form>
       )}
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{lq.error || error}</ErrorText>
+
+      {lq.loading && <ListSkeleton rows={3} />}
 
       {items.length > 0 && (
         <input
+          type="search"
+          aria-label="Search hot locations"
           className={input}
           placeholder="Search name or description"
           value={search}
@@ -264,12 +267,12 @@ export default function LocationsPage() {
                   {l.description && (
                     <span className="block break-words text-sm">{l.description}</span>
                   )}
-                  <span className="block text-xs text-gray-500">
+                  <span className="block text-xs text-muted">
                     {new Date(l.created_at).toLocaleString()}
                   </span>
                 </span>
                 <span
-                  className={`shrink-0 text-gray-500 transition-transform ${
+                  className={`shrink-0 text-muted transition-transform ${
                     open ? "rotate-180" : ""
                   }`}
                   aria-hidden
@@ -284,7 +287,8 @@ export default function LocationsPage() {
                     <div className="space-y-3">
                       <input
                         className={input}
-                        placeholder="Address name"
+                        placeholder="Name"
+                        aria-label="Name"
                         value={eName}
                         onChange={(e) => setEName(e.target.value)}
                       />
@@ -292,6 +296,7 @@ export default function LocationsPage() {
                         className={`${input} resize-none`}
                         rows={2}
                         placeholder="Description"
+                        aria-label="Description"
                         value={eDesc}
                         onChange={(e) => setEDesc(e.target.value)}
                       />
@@ -309,7 +314,7 @@ export default function LocationsPage() {
                     </div>
                   ) : (
                     <>
-                      <div className="text-sm text-gray-500">
+                      <div className="text-sm text-muted">
                         <p className="font-mono">{coordText(l)}</p>
                         {l.accuracy_m !== null && (
                           <p className="text-xs">Accuracy ±{Math.round(l.accuracy_m)} m</p>
@@ -335,9 +340,9 @@ export default function LocationsPage() {
                         <button className={btn} onClick={() => startEdit(l)}>
                           ✏️ Edit
                         </button>
-                        <button className={`${btn} ml-auto text-red-500`} onClick={() => remove(l)}>
+                        <Button variant="danger" className="ml-auto" onClick={() => remove(l)}>
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </>
                   )}
@@ -346,14 +351,12 @@ export default function LocationsPage() {
             </li>
           );
         })}
-        {shown.length === 0 && (
-          <p className="text-gray-500">
-            {items.length === 0
-              ? "No saved locations yet. Tap the button above while you're at a spot you want to remember."
-              : "Nothing matches your search."}
-          </p>
-        )}
       </ul>
+      {!lq.loading && shown.length === 0 && !lq.error && (
+        <EmptyState icon="📍" title={items.length === 0 ? "No saved locations yet" : "Nothing matches your search."}>
+          {items.length === 0 && "Tap “Save my current location” while you're at a spot you want to remember."}
+        </EmptyState>
+      )}
     </main>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useMe } from "@/lib/me";
+import { Button } from "@/components/ui/Button";
 
 type Status = "checking" | "unsupported" | "off" | "on" | "denied" | "working";
 
@@ -16,6 +18,7 @@ export default function EnableNotifications() {
   const supabase = useMemo(() => createClient(), []);
   const [status, setStatus] = useState<Status>("checking");
   const [error, setError] = useState("");
+  const me = useMe();
 
   useEffect(() => {
     async function check() {
@@ -68,54 +71,57 @@ export default function EnableNotifications() {
   }
 
   async function disable() {
+    setError("");
     setStatus("working");
-    const reg = await navigator.serviceWorker.getRegistration("/sw.js");
-    const sub = await reg?.pushManager.getSubscription();
-    if (sub) {
-      await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
-      await sub.unsubscribe();
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/sw.js");
+      const sub = await reg?.pushManager.getSubscription();
+      if (sub) {
+        const { error } = await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
+        if (error) throw new Error(error.message);
+        await sub.unsubscribe();
+      }
+      setStatus("off");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStatus("on");
     }
-    setStatus("off");
   }
 
   const box = "rounded-2xl border border-gray-300 dark:border-gray-700 p-4 space-y-2";
 
   if (status === "checking") return null;
+  // while viewing someone else's data, this device must not subscribe to their reminders
+  if (me.acting) return null;
 
   return (
     <div className={box}>
       <p className="font-semibold">🔔 Reminder notifications</p>
 
       {status === "unsupported" && (
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           This browser can&apos;t do push notifications. On iPhone, add Convi to
           your Home Screen from Safari first, then open it from there.
         </p>
       )}
       {status === "denied" && (
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           Notifications are blocked. Allow them in your browser&apos;s site
           settings, then reload.
         </p>
       )}
       {(status === "off" || status === "working") && (
-        <button
-          onClick={enable}
-          disabled={status === "working"}
-          className="rounded-lg bg-indigo-600 px-4 py-2 text-white disabled:opacity-50"
-        >
-          {status === "working" ? "Working..." : "Enable on this device"}
-        </button>
+        <Button variant="primary" onClick={enable} loading={status === "working"} loadingText="Working...">
+          Enable on this device
+        </Button>
       )}
       {status === "on" && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-emerald-600">Enabled on this device ✓</p>
-          <button onClick={disable} className="rounded-lg border border-gray-400 px-3 py-2 text-sm">
-            Turn off
-          </button>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-emerald-700 dark:text-emerald-400">Enabled on this device ✓</p>
+          <Button onClick={disable}>Turn off</Button>
         </div>
       )}
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
     </div>
   );
 }

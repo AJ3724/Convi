@@ -38,11 +38,27 @@ export const placeHref = (p: { id: string; folder_id: string | null }) =>
 export const googlePinUrl = (lat: number, lng: number, mapUrl?: string | null) =>
   mapUrl || `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
-export async function copyText(text: string) {
+// Copies to the clipboard. Falls back to the older copy command (still works in some
+// installed PWAs where the Clipboard API is blocked). Returns false if both fail.
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    window.prompt("Copy:", text);
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
   }
 }
 
@@ -211,13 +227,35 @@ export function byCadaster(a: Place, b: Place) {
 
 /* ---------- hand places over to the Map builder ---------- */
 
-const DRAFT_KEY = "convi:map-draft:v1";
+// The unsaved map lives in localStorage, one draft per account, so two people sharing a
+// device (or the super admin acting as someone) never see each other's draft.
+const LEGACY_DRAFT_KEY = "convi:map-draft:v1";
+export const draftKeyFor = (ownerId: string) => `convi:map-draft:v2:${ownerId}`;
+
+// Read this account's draft, adopting the old shared draft once (from before accounts existed)
+export function readDraft(ownerId: string): string | null {
+  try {
+    const key = draftKeyFor(ownerId);
+    const own = localStorage.getItem(key);
+    if (own) return own;
+    const legacy = localStorage.getItem(LEGACY_DRAFT_KEY);
+    if (legacy) {
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(LEGACY_DRAFT_KEY);
+    }
+    return legacy;
+  } catch {
+    return null;
+  }
+}
+
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-export function sendToMapBuilder(
+export async function sendToMapBuilder(
   list: Place[],
-  mapName: string
-): { status: "ok" | "cancelled" | "error"; count?: number; error?: string } {
+  mapName: string,
+  opts: { ownerId: string; confirm: (message: string) => Promise<boolean> }
+): Promise<{ status: "ok" | "cancelled" | "error"; count?: number; error?: string }> {
   const withCoords = list.filter(hasCoords);
   if (withCoords.length === 0) {
     return {
@@ -227,12 +265,12 @@ export function sendToMapBuilder(
   }
 
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = readDraft(opts.ownerId);
     if (raw) {
       const d = JSON.parse(raw) as { stops?: unknown[]; mapId?: string | null };
       if (Array.isArray(d.stops) && d.stops.length > 0 && !d.mapId) {
-        const ok = window.confirm(
-          "You have an unsaved map in progress in the Map builder. Replace it with this one?\n\nCancel keeps your current map."
+        const ok = await opts.confirm(
+          "You have an unsaved map in progress in the Map builder. Replace it with this one?"
         );
         if (!ok) return { status: "cancelled" };
       }
@@ -250,7 +288,7 @@ export function sendToMapBuilder(
     });
 
     localStorage.setItem(
-      DRAFT_KEY,
+      draftKeyFor(opts.ownerId),
       JSON.stringify({ stops, labels, mode: "off", origin: null, mapId: null, name: mapName })
     );
     return { status: "ok", count: stops.length };

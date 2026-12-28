@@ -10,6 +10,7 @@ import {
   useCustomCadasters,
 } from "@/lib/customCadasters";
 import { dbError } from "@/lib/places";
+import { useDialogs } from "@/components/ui/Dialogs";
 
 const smallBtn =
   "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm";
@@ -18,6 +19,7 @@ const smallBtn =
 export default function CustomCadastersManager() {
   const supabase = useMemo(() => createClient(), []);
   const { list, error, loaded } = useCustomCadasters();
+  const dialogs = useDialogs();
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,13 @@ export default function CustomCadastersManager() {
   }
 
   async function rename(c: CustomCadaster) {
-    const v = window.prompt(`Rename "${c.name}" (${c.district}):`, c.name);
+    const v = await dialogs.prompt({
+      title: `Rename "${c.name}"`,
+      message: `In ${c.district}.`,
+      label: "New name",
+      defaultValue: c.name,
+      validate: (x) => (cleanName(x) ? null : "Enter a name."),
+    });
     if (v === null) return;
     let name = cleanName(v);
     if (!name || name === c.name) return;
@@ -70,8 +78,14 @@ export default function CustomCadastersManager() {
     let existing = findCadaster(c.district, name, others);
     if (!existing) {
       const near = nearestCadaster(c.district, name, others);
-      if (near && window.confirm(`Did you mean "${near}"?\n\nOK uses "${near}". Cancel keeps "${name}".`)) {
-        existing = near;
+      if (near) {
+        const pick = await dialogs.choose({
+          title: `Did you mean "${near}"?`,
+          confirmLabel: `Use "${near}"`,
+          altLabel: `Keep "${name}"`,
+        });
+        if (pick === "cancel") return;
+        if (pick === "ok") existing = near;
       }
     }
 
@@ -84,9 +98,11 @@ export default function CustomCadastersManager() {
         if (existing.toLowerCase() === c.name.toLowerCase()) {
           name = existing;
         } else {
-          const ok = window.confirm(
-            `"${existing}" already exists in ${c.district}.\n\nMove ${n} place${n === 1 ? "" : "s"} from "${c.name}" to "${existing}" and remove "${c.name}" from your cadasters?`
-          );
+          const ok = await dialogs.confirm({
+            title: `Merge into "${existing}"?`,
+            message: `"${existing}" already exists in ${c.district}. Move ${n} place${n === 1 ? "" : "s"} from "${c.name}" to "${existing}" and remove "${c.name}" from your cadasters?`,
+            confirmLabel: "Merge",
+          });
           if (!ok) return;
           const err = (await movePlaces(c.district, c.name, existing)) ?? (await deleteCustomCadaster(c.id));
           setMsg(err ?? `Merged into "${existing}".`);
@@ -98,7 +114,12 @@ export default function CustomCadastersManager() {
       if (err) return setMsg(err);
       if (
         n > 0 &&
-        window.confirm(`Also update the ${n} place${n === 1 ? "" : "s"} that use "${c.name}" to "${name}"?`)
+        (await dialogs.confirm({
+          title: "Update places too?",
+          message: `Also change the ${n} place${n === 1 ? "" : "s"} that use "${c.name}" to "${name}"?`,
+          confirmLabel: "Update places",
+          cancelLabel: "Only rename",
+        }))
       ) {
         const e2 = await movePlaces(c.district, c.name, name);
         setMsg(e2 ?? `Renamed and updated ${n} place${n === 1 ? "" : "s"}.`);
@@ -111,13 +132,13 @@ export default function CustomCadastersManager() {
   }
 
   async function remove(c: CustomCadaster) {
-    if (
-      !window.confirm(
-        `Remove "${c.name}" (${c.district}) from your cadasters?\n\nPlaces that use it are kept and keep this name.`
-      )
-    ) {
-      return;
-    }
+    const ok = await dialogs.confirm({
+      title: `Remove "${c.name}"?`,
+      message: `It's removed from your cadasters in ${c.district}. Places that use it are kept and keep this name.`,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
     setMsg("");
     setBusy(true);
     const err = await deleteCustomCadaster(c.id);
@@ -136,25 +157,25 @@ export default function CustomCadastersManager() {
         <span className="text-lg font-semibold">
           My cadasters {loaded && !error ? `(${list.length})` : ""}
         </span>
-        <span className={`text-gray-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden>
+        <span className={`text-muted transition-transform ${open ? "rotate-180" : ""}`} aria-hidden>
           ▾
         </span>
       </button>
 
       {open && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted">
             Villages and areas you added that aren&apos;t in the built-in list. Add one by typing it
             in a place&apos;s Cadaster field and choosing “Use as a new cadaster”.
           </p>
-          {error && <p className="text-sm text-red-500">{error}</p>}
-          {msg && <p className="text-sm text-gray-600 dark:text-gray-300">{msg}</p>}
+          {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+          {msg && <p className="text-sm text-muted">{msg}</p>}
           {loaded && !error && list.length === 0 && (
-            <p className="text-gray-500">You haven&apos;t added any cadasters yet.</p>
+            <p className="text-muted">You haven&apos;t added any cadasters yet.</p>
           )}
           {groups.map(([district, items]) => (
             <div key={district} className="space-y-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
                 {district}
               </h3>
               <ul className="space-y-2">
@@ -173,7 +194,7 @@ export default function CustomCadastersManager() {
                       ✏️
                     </button>
                     <button
-                      className={`${smallBtn} text-red-500`}
+                      className={`${smallBtn} text-red-600 dark:text-red-400`}
                       onClick={() => remove(c)}
                       disabled={busy}
                       aria-label={`Delete ${c.name}`}

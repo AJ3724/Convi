@@ -1,65 +1,76 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { cardClass, pageClass } from "@/components/ui/styles";
 
 type Book = { id: string; title: string; color: string };
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
-
 export default function NotesPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [books, setBooks] = useState<Book[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [title, setTitle] = useState("");
   const [color, setColor] = useState("#6366f1");
-  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const books = useCachedQuery<Book[]>("notes:books", async () => {
     const { data, error } = await supabase
       .from("books")
       .select("id, title, color")
       .order("position")
       .order("created_at");
-    if (error) setError(error.message);
-    else setBooks(data ?? []);
-  }, [supabase]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as Book[], error: null };
+  });
+  const list = books.data ?? [];
 
   async function addBook(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) return;
-    const { error } = await supabase
+    const t = title.trim();
+    if (!t) return;
+    setBusy(true);
+    const { data, error } = await supabase
       .from("books")
-      .insert({ title: title.trim(), color, position: books.length });
-    if (error) return setError(error.message);
+      .insert({ title: t, color, position: list.length })
+      .select("id, title, color")
+      .single();
+    setBusy(false);
+    if (error || !data) return toast.error(error?.message ?? "Could not create the book.");
+    books.mutate((l) => [...l, data as Book]);
     setTitle("");
-    load();
   }
 
   async function removeBook(b: Book) {
-    if (!confirm(`Delete "${b.title}" and all its pages?`)) return;
-    await supabase.from("books").delete().eq("id", b.id);
-    load();
+    const ok = await dialogs.confirm({
+      title: `Delete "${b.title}"?`,
+      message: "All of its pages and reminders are deleted too.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("books").delete().eq("id", b.id);
+    if (error) return toast.error(error.message);
+    books.mutate((l) => l.filter((x) => x.id !== b.id));
+    toast.success("Book deleted.");
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Notes</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title="Notes" back="/dashboard" />
 
-      <form onSubmit={addBook} className="flex gap-2">
-        <input
-          className={`${input} min-w-0 flex-1`}
+      <form onSubmit={addBook} className="flex items-end gap-2">
+        <TextField
+          label="New book title"
+          hideLabel
+          className="min-w-0 flex-1"
           placeholder="New book title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -68,38 +79,42 @@ export default function NotesPage() {
           type="color"
           value={color}
           onChange={(e) => setColor(e.target.value)}
-          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1"
+          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1 dark:border-gray-600"
           aria-label="Book color"
         />
-        <button className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 font-medium text-white">
+        <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!title.trim()}>
           + Add
-        </button>
+        </Button>
       </form>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{books.error}</ErrorText>
 
-      <ul className="space-y-3">
-        {books.map((b) => (
-          <li
-            key={b.id}
-            className="flex items-center gap-2 rounded-2xl border border-gray-300 dark:border-gray-700 p-2 pl-4"
-            style={{ borderLeft: `8px solid ${b.color}` }}
-          >
-            <Link
-              href={`/notes/${b.id}`}
-              className="flex min-h-11 min-w-0 flex-1 items-center truncate font-semibold"
+      {books.loading ? (
+        <ListSkeleton rows={4} className="h-16" />
+      ) : list.length === 0 ? (
+        !books.error && (
+          <EmptyState icon="📖" title="No books yet">
+            Type a title above and tap + Add to create your first book.
+          </EmptyState>
+        )
+      ) : (
+        <ul className="space-y-3">
+          {list.map((b) => (
+            <li
+              key={b.id}
+              className={`${cardClass} flex items-center gap-2 p-2 pl-4`}
+              style={{ borderLeft: `8px solid ${b.color}` }}
             >
-              📖 {b.title}
-            </Link>
-            <button className={`${btn} text-red-500`} onClick={() => removeBook(b)}>
-              Delete
-            </button>
-          </li>
-        ))}
-        {books.length === 0 && (
-          <p className="text-gray-500">No books yet. Create your first one above.</p>
-        )}
-      </ul>
+              <Link href={`/notes/${b.id}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold">
+                <span className="truncate">📖 {b.title}</span>
+              </Link>
+              <Button variant="danger" onClick={() => removeBook(b)} aria-label={`Delete ${b.title}`}>
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }

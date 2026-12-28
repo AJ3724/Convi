@@ -1,12 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PlaceForm from "@/components/PlaceForm";
 import PlaceCard from "@/components/PlaceCard";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { cardClass, pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import { dataOwnerId, useMe } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -20,11 +28,6 @@ import {
   type PlaceFormValues,
 } from "@/lib/places";
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
-
 type Props = {
   folderId: string | null; // null = single locations (places without a folder)
   title: string;
@@ -36,34 +39,31 @@ type Props = {
 export default function PlaceCollection({ folderId, title, icon, backHref }: Props) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
+  const dialogs = useDialogs();
+  const toast = useToast();
+  const me = useMe();
 
-  const [places, setPlaces] = useState<Place[]>([]);
-  const [folders, setFolders] = useState<FolderRef[]>([]);
-  const [loaded, setLoaded] = useState(false);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
+  const pq = useCachedQuery<Place[]>(`places:folder:${folderId ?? "single"}`, async () => {
     const base = supabase.from("places").select(PLACE_COLUMNS);
-    const [{ data, error }, fl] = await Promise.all([
-      folderId ? base.eq("folder_id", folderId) : base.is("folder_id", null),
-      supabase.from("folders").select("id, name").order("position").order("created_at"),
-    ]);
-    if (error) setError(dbError(error.message));
-    else setPlaces((data as Place[]) ?? []);
-    if (!fl.error) setFolders((fl.data as FolderRef[]) ?? []);
-    setLoaded(true);
-  }, [supabase, folderId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    const { data, error } = await (folderId ? base.eq("folder_id", folderId) : base.is("folder_id", null));
+    return error ? { data: null, error: dbError(error.message) } : { data: (data ?? []) as Place[], error: null };
+  });
+  // folder names for the "move to folder" select
+  const fq = useCachedQuery<FolderRef[]>("folders:refs", async () => {
+    const { data, error } = await supabase.from("folders").select("id, name").order("position").order("created_at");
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as FolderRef[], error: null };
+  });
+  const places = useMemo(() => pq.data ?? [], [pq.data]);
+  const folders = fq.data ?? [];
+  const load = pq.reload;
 
   const highlightId = useHashTarget(
-    loaded,
+    !pq.loading,
     places.map((p) => p.id),
     (id) => {
       setSearch("");
@@ -77,6 +77,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
     const { error: dbErr } = await supabase.from("places").insert({ folder_id: folderId, ...row });
     if (dbErr) return dbError(dbErr.message);
     setShowForm(false);
+    toast.success("Place saved.");
     load();
     return null;
   }
@@ -87,16 +88,19 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
     const update = v.folderId === undefined ? row : { ...row, folder_id: v.folderId || null };
     const { error: dbErr } = await supabase.from("places").update(update).eq("id", p.id);
     if (dbErr) return dbError(dbErr.message);
+    toast.success("Changes saved.");
     load();
     return null;
   }
 
   async function removePlace(p: Place) {
-    if (!confirm(`Delete "${p.name}"?`)) return;
+    const ok = await dialogs.confirm({ title: `Delete "${p.name}"?`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
     const { error } = await supabase.from("places").delete().eq("id", p.id);
-    if (error) return setError(dbError(error.message));
+    if (error) return toast.error(dbError(error.message));
     setOpenId(null);
-    load();
+    pq.mutate((l) => l.filter((x) => x.id !== p.id));
+    toast.success("Place deleted.");
   }
 
   const shown = places.filter((p) => matchesSearch(p, search)).sort(byCadaster);
@@ -104,69 +108,70 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const missing = shown.length - mappable;
   const what = folderId ? "this folder" : "all single locations";
 
-  function drawMap() {
+  async function drawMap() {
     setError("");
-    const r = sendToMapBuilder(shown, title);
+    const owner = dataOwnerId(me);
+    if (!owner) return;
+    const r = await sendToMapBuilder(shown, title, {
+      ownerId: owner,
+      confirm: (message) => dialogs.confirm({ title: "Replace your unsaved map?", message, confirmLabel: "Replace" }),
+    });
     if (r.status === "ok") router.push("/map");
     else if (r.status === "error") setError(r.error ?? "Could not open the map.");
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">
-          {icon} {title}
-        </h1>
-        <Link href={backHref} className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title={title ? `${icon} ${title}` : "…"} back={backHref} />
 
       {!folderId && (
-        <p className="text-sm text-gray-500">
-          Places saved without a folder. They still show up in their district and in the Map
-          builder.
+        <p className="text-sm text-muted">
+          Places saved without a folder. They still show up in their district and in the Map builder.
         </p>
       )}
 
       <div className="flex gap-2">
-        <input
-          className={`${input} min-w-0 flex-1`}
+        <TextField
+          label="Search places"
+          hideLabel
+          type="search"
+          className="min-w-0 flex-1"
           placeholder="Search cadaster, phone or name"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button className={`${btn} shrink-0`} onClick={() => setShowForm(!showForm)}>
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          className="shrink-0"
+          onClick={() => setShowForm(!showForm)}
+          aria-expanded={showForm}
+        >
           {showForm ? "Cancel" : "+ Add"}
-        </button>
+        </Button>
       </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{pq.error || error}</ErrorText>
 
       {showForm && (
-        <div className="rounded-2xl border border-gray-300 p-4 dark:border-gray-700">
-          <PlaceForm
-            submitLabel="Save place"
-            onSubmit={addPlace}
-            onCancel={() => setShowForm(false)}
-          />
+        <div className={`${cardClass} p-4`}>
+          <PlaceForm submitLabel="Save place" onSubmit={addPlace} onCancel={() => setShowForm(false)} />
         </div>
       )}
 
       {places.length > 0 && (
         <div className="space-y-1">
-          <button
-            className={`${btn} w-full disabled:opacity-50`}
-            onClick={drawMap}
-            disabled={mappable === 0}
-          >
+          <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
             🗺 Draw map of {search.trim() ? "these" : what} ({mappable})
-          </button>
+          </Button>
           {missing > 0 && (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted">
               {missing} place{missing > 1 ? "s have" : " has"} no coordinates and will be skipped.
             </p>
           )}
         </div>
       )}
+
+      {pq.loading && <ListSkeleton rows={4} />}
 
       <ul className="space-y-3">
         {shown.map((p) => (
@@ -181,12 +186,20 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
             folders={folders}
           />
         ))}
-        {loaded && shown.length === 0 && (
-          <p className="text-gray-500">
-            {places.length === 0 ? "No places yet." : "No places match your search."}
-          </p>
-        )}
       </ul>
+      {!pq.loading && shown.length === 0 && !pq.error && (
+        <EmptyState
+          icon={folderId ? "📁" : "📍"}
+          title={places.length === 0 ? "No places yet" : "No places match your search."}
+          action={
+            places.length === 0 && !showForm ? (
+              <Button variant="primary" onClick={() => setShowForm(true)}>
+                + Add a place
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
     </main>
   );
 }

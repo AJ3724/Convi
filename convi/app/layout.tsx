@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: "Convi",
   description: "Notes, contacts, places and maps",
   manifest: "/manifest.json",
-  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "Convi", statusBarStyle: "default" },
 };
 

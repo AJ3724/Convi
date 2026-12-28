@@ -1,25 +1,38 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useCachedQuery } from "@/lib/useCachedQuery";
 import PlaceCollection from "@/components/PlaceCollection";
+import PageHeader from "@/components/PageHeader";
+import { ButtonLink } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/Display";
+import { pageClass } from "@/components/ui/styles";
 
 export default function FolderPage() {
   const { folderId } = useParams<{ folderId: string }>();
   const supabase = useMemo(() => createClient(), []);
-  const [folderName, setFolderName] = useState("");
 
-  useEffect(() => {
-    supabase
-      .from("folders")
-      .select("name")
-      .eq("id", folderId)
-      .maybeSingle()
-      .then(({ data }) => setFolderName(data?.name ?? ""));
-  }, [supabase, folderId]);
+  const q = useCachedQuery<{ name: string | null }>(`folders:name:${folderId}`, async () => {
+    const { data, error } = await supabase.from("folders").select("name").eq("id", folderId).maybeSingle();
+    return error ? { data: null, error: error.message } : { data: { name: data?.name ?? null }, error: null };
+  });
+
+  if (q.data && q.data.name === null) {
+    return (
+      <main className={pageClass}>
+        <PageHeader title="Folder not found" back="/folders/regular" />
+        <EmptyState
+          icon="📁"
+          title="This folder doesn't exist or was deleted."
+          action={<ButtonLink href="/folders/regular">Back to folders</ButtonLink>}
+        />
+      </main>
+    );
+  }
 
   return (
-    <PlaceCollection folderId={folderId} title={folderName} icon="📁" backHref="/folders/regular" />
+    <PlaceCollection folderId={folderId} title={q.data?.name ?? ""} icon="📁" backHref="/folders/regular" />
   );
 }
