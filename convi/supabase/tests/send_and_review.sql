@@ -1,6 +1,9 @@
 -- =====================================================================
--- Checks for Send & review (transfers, links, proposals, apply, history).
--- Run in the Supabase SQL editor AFTER 20270103090000_send_and_review.sql.
+-- Checks for Send & review on single items (transfers, links, proposals, apply, history,
+-- limits, blocks, expiry, "Open as user"), with an email person as the test item.
+-- The main scenario (a whole folder, a book, a map) is in send_and_review_containers.sql.
+-- Run in the Supabase SQL editor AFTER 20270103090000_send_and_review.sql (and, if you
+-- ran it, 20270104090000_send_and_review_containers.sql: these checks pass either way).
 -- One transaction, rolled back at the end: it creates throwaway accounts
 -- (@example.invalid) and leaves nothing behind. Every check prints "ok ...";
 -- the first failure stops with "FAIL ...".
