@@ -31,7 +31,8 @@ Environment variables (in `.env.local`, never committed):
    7. Optional check: run `supabase/tests/live_access_rls.sql`. It creates throwaway test accounts inside a transaction, prints `ok …` for each of about 150 checks, ends with `ALL LIVE ACCESS CHECKS PASSED` and rolls everything back.
    8. `supabase/migrations/20270102090000_shared_cadasters.sql` (one cadaster list for everyone; copies in everyone's existing custom cadasters and leaves the old table as it is)
    9. `supabase/migrations/20270103090000_send_and_review.sql` (Send & review; needs step 6 first)
-   10. Optional checks: `supabase/tests/shared_cadasters.sql` (ends with `ALL SHARED CADASTER CHECKS PASSED`) and `supabase/tests/send_and_review.sql` (about 125 checks, ends with `ALL SEND AND REVIEW CHECKS PASSED`). Both roll everything back.
+   10. `supabase/migrations/20270104090000_send_and_review_containers.sql` (whole folders, the single-locations list, district folders and notes books; needs step 9 first. If you ever run step 9 again, run this one again after it.)
+   11. Optional checks: `supabase/tests/shared_cadasters.sql` (ends with `ALL SHARED CADASTER CHECKS PASSED`), `supabase/tests/send_and_review.sql` (about 125 checks on single items, ends with `ALL SEND AND REVIEW CHECKS PASSED`) and `supabase/tests/send_and_review_containers.sql` (about 90 checks on the folder, book and map scenario below, ends with `ALL SEND AND REVIEW CONTAINER CHECKS PASSED`). All of them roll everything back.
 
    Until step 2 has run, the dashboard and the admin page show a "run the accounts migration" message.
 2. **Keep sign-ups disabled:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Accounts are created only from `/admin`.
@@ -93,26 +94,35 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/profiles?user_id=eq.<their-id>" \
 
 ## Send & review (copies with change proposals)
 
-This is a second, separate kind of sharing. Live screen access lets someone *look* at your real screens. Send & review *gives* someone their own copy of one item, and lets the two of you send each other changes to review.
+This is a second, separate kind of sharing. Live screen access lets someone *look* at your real screens. A copy *gives* someone their own version of a folder, a notes book, a map…, and lets the two of you send each other changes to review.
 
-- **What can be sent:** email people (with their addresses), contacts (with phones and emails, with a warning about other people's data), places and single locations, hot locations, notes pages (with their notes, tasks, links and reminders), and saved maps (with their stops). Whole books and folders are not sendable yet.
-- **Send:** use **📨 Send to…** on an item, or **📨 Send…** on a list to tick several items (up to 20). You can only pick people you're connected with or share a group with; there is no search of all users. The recipient sees it in **Sharing → Send & review → Received**, previews it, and accepts or declines it. Accepting creates a new item in their own account: they choose the folder (places) or book (notes pages).
+**Example.** Anthony shares folder *F1* (4 places) with Sara: **Sharing → 📤 Share with a person → Sara → Send a copy they can edit and send back**, ticks F1, sends. Sara accepts in **Sharing → Received** and gets her own folder *F2* with the 4 places. She renames it, edits one place, deletes one, adds two, and taps **✏️ Send my changes**. Anthony opens **Review changes** and sees *"Folder name changed · 2 places added · 1 changed · 1 removed"*, with every change listed before/after. He ticks the rename and the 2 new places and taps **Accept selected**: F1 (same folder, same id) gets exactly those changes. **Reject** would leave F1 as it was. Either way Sara's F2 stays as she made it: two independent versions. A place Anthony added to F1 in the meantime is never shown as "removed" by Sara and is never deleted by accepting her changes.
+
+- **What can be sent, with everything in it:**
+  - **Folders:** regular folders, district folders (all your places in one district, whatever their folder) and the single-locations list, with all their places. The recipient always gets a new regular folder.
+  - **Notes books** with their pages and each page's notes, tasks, links and reminders; and single notes pages.
+  - **Saved maps** with their stops.
+  - **Single items:** places, hot locations, email people (with their addresses) and contacts (with phones and emails, with a warning about other people's data).
+- **Where:** **Sharing → 📤 Share with a person** is one wizard: (1) pick a person (only people you're connected with or share a group with; there is no search of all users), (2) choose *Let them view my screens (live)*, which shows that person's section switches, or *Send a copy they can edit and send back*, (3) browse and tick what to send (with search, up to 20 items) and add a message. **📨 Send a copy** on a folder, the single-locations list, a district folder, a book, a map or any single item, and **📨 Send…** on a list, lead to the same transfer.
+- **Sharing tabs:** *Received* (copies sent to you, and changes to review), *Sent* (with each answer and its reason) and *Linked* (your linked copies) sit next to *Shared with me*, *My access settings* and *Groups*. Your receiving settings are at the bottom of *My access settings*.
 - **Independent copies:** each copy belongs to its owner. Nobody gets read access to anyone's tables through this feature. Everything the other side needs travels inside the snapshot, and the snapshot never holds user ids, row ids, the map start position, links from map stops to your places, or reminder delivery state.
-- **Linked copies:** a linked item shows "🔗 Linked with Sara · 1 change waiting". **✏️ Send my changes** shows the differences from the last version you had in common, then sends them. Either side can do this. The other person reviews them under **Received → Change proposals**:
-  - **Accept all** makes their item exactly your version.
-  - **Accept selected** applies only the ticked changes. You can tick per field and per address, phone, note or stop.
+- **Matched by link, not by name:** when a copy is accepted, every child is paired with its origin (place ↔ place, page ↔ page, note ↔ note, stop ↔ stop) through opaque keys. A renamed place shows as *changed*, a new one as *added*, a deleted one as *removed*. The comparison is three-way against the last version you both had, so what you added yourself since is kept and never listed. A note moved to another page shows as *changed* ("moved from Day 1").
+- **Review changes:** a summary at the top, then every difference with before/after and a checkbox (folder or book fields, and each place, page or note; long lists fold open per item, with *Tick all* per group):
+  - **Accept all** applies every change onto your version (what you added yourself stays).
+  - **Accept selected** applies only the ticked changes. Ticking a note added on a new page also ticks that page; ticking a page's removal also removes its notes.
   - **Reject** takes an optional reason, which the sender sees under **Sent**.
-  - If the reviewer changed the item after the proposal was made, the review shows a warning. Conflicting changes then show three versions: where they started, yours now, and theirs.
-  - Applying checks that the item is still exactly what the screen showed, so a stale tab can't overwrite anything silently.
-- **History:** every accepted change and every restore keeps the version it replaced (the last 20 per item, for up to 90 days). **🕘 History → Restore this version** brings one back. A restore also keeps the version it replaced, so it can be undone.
-- **Unlink and delete:** either side can unlink, and both copies stay as plain items. Deleting your copy ends the link and leaves the other copy untouched. Changes still waiting on an unlinked or deleted item are cancelled, with a message.
+  - Accepting a removal deletes that place, page or note in your folder or book, so a confirmation lists exactly what will be deleted first.
+  - If you changed the item after the proposal was made, the review warns you. Conflicting changes then show three versions: where they started, yours now, and theirs.
+  - Applying is one database transaction. It re-validates every child with its field whitelist (phone numbers normalized, districts and cadasters in their usual spelling, new cadasters added to the shared list, every note on a page of the same book) and refuses to apply if the item changed since the screen was opened (another tab), so nothing is overwritten silently. Your folder or book keeps its id, so links, maps and other references keep working.
+  - The single-locations list and district folders keep their fixed name: a rename isn't offered, and a place accepted into a district folder stays in that district (as a single location).
+- **History:** every accepted change and every restore keeps the full version it replaced (the last 20 per item, for up to 90 days). **🕘 History → Restore this version** brings it back, deleted places, pages and notes included (they're re-created and paired again with the other copy). A restore also keeps the version it replaced, so it can be undone.
+- **Unlink and delete:** either side can unlink, and both copies stay as plain items. Deleting your copy (a folder, a book, an item) ends the link and leaves the other copy untouched. Changes still waiting on an unlinked or deleted item are cancelled, with a message.
 - **Expiry and withdraw:** what you send waits 30 days, and you can withdraw it until it's answered. An expired or withdrawn item can't be accepted or applied, and repeating an accept does nothing.
-- **Limits:** 30 pending sends per sender, 50 pending per recipient, 10 sends to the same person per day, 5 change proposals per item and direction per day, 256 KB per snapshot. A newer proposal replaces your previous pending one.
-- **Your settings** (in the Send & review tab):
+- **Limits:** 30 pending sends per sender, 50 pending per recipient, 10 sends to the same person per day, 5 change proposals per item and direction per day. Per snapshot: 256 KB for single items; 2 MB, 1000 places, 300 pages and 5000 notes for folders and books. A newer proposal replaces your previous pending one.
+- **Your settings** (bottom of *My access settings*):
   - *Let people send me things* can be turned off completely.
   - Push notifications are opt-in, separately for "someone sent me something" and "someone sent me changes". They go only to the recipient's devices.
   - Per person, *Mute* (it still arrives, without a notification or badge) or *Block* (they can't send you anything). Every refusal gives the same neutral answer, so nobody can find out who blocked them.
 - **Reminders:** a copied reminder keeps its text and time but stays off unless the recipient ticks "Turn on the reminders for me". It only ever fires for the person who owns that copy.
 - **Disabled accounts** can't send or receive. What they sent, or what waits for them, is paused (hidden, and can't be accepted) until they're enabled again.
-- **Administrators get no view** into transfers, proposals or history. In "Open as user" the Send & review tab, the markers and the review screens are closed, and every action is refused. All actions are written to `sharing_events` under the real signed-in user.
-
+- **Administrators get no view** into transfers, proposals or history. In "Open as user" the copy tabs, the markers and the review screens are closed, and every action is refused. All actions are written to `sharing_events` under the real signed-in user.
