@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import { cardClass, pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
-import { dataOwnerId, useMe } from "@/lib/me";
+import { dataOwnerId, useMe, useOwnerId } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -48,14 +48,24 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const pq = useCachedQuery<Place[]>(`places:folder:${folderId ?? "single"}`, async () => {
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const pq = useCachedQuery<Place[]>(folderId || owner ? `places:folder:${folderId ?? "single"}` : null, async () => {
     const base = supabase.from("places").select(PLACE_COLUMNS);
-    const { data, error } = await (folderId ? base.eq("folder_id", folderId) : base.is("folder_id", null));
+    // a folder's places all belong to the folder's owner; "single" is my own folder-less places
+    const { data, error } = await (folderId
+      ? base.eq("folder_id", folderId)
+      : base.is("folder_id", null).eq("user_id", owner!));
     return error ? { data: null, error: dbError(error.message) } : { data: (data ?? []) as Place[], error: null };
   });
   // folder names for the "move to folder" select
-  const fq = useCachedQuery<FolderRef[]>("folders:refs", async () => {
-    const { data, error } = await supabase.from("folders").select("id, name").order("position").order("created_at");
+  const fq = useCachedQuery<FolderRef[]>(owner ? "folders:refs" : null, async () => {
+    const { data, error } = await supabase
+      .from("folders")
+      .select("id, name")
+      .eq("user_id", owner!)
+      .order("position")
+      .order("created_at");
     return error ? { data: null, error: error.message } : { data: (data ?? []) as FolderRef[], error: null };
   });
   const places = useMemo(() => pq.data ?? [], [pq.data]);

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
+import { useOwnerId } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -21,11 +22,14 @@ export default function NotesPage() {
   const [title, setTitle] = useState("");
   const [color, setColor] = useState("#6366f1");
   const [busy, setBusy] = useState(false);
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
 
-  const books = useCachedQuery<Book[]>("notes:books", async () => {
+  const books = useCachedQuery<Book[]>(owner ? "notes:books" : null, async () => {
     const { data, error } = await supabase
       .from("books")
       .select("id, title, color")
+      .eq("user_id", owner!)
       .order("position")
       .order("created_at");
     return error ? { data: null, error: error.message } : { data: (data ?? []) as Book[], error: null };

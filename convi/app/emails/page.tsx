@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { useOwnerId } from "@/lib/me";
 import { copyText as copyToClipboard, normalizePhone } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
@@ -63,10 +64,13 @@ export default function EmailsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newLabel, setNewLabel] = useState("");
 
-  const pq = useCachedQuery<Person[]>("emails", async () => {
+  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const owner = useOwnerId();
+  const pq = useCachedQuery<Person[]>(owner ? "emails" : null, async () => {
     const { data, error } = await supabase
       .from("email_people")
-      .select("id, name, description, phone, email_addresses(id, email, label, created_at)");
+      .select("id, name, description, phone, email_addresses(id, email, label, created_at)")
+      .eq("user_id", owner!);
     return error ? { data: null, error: error.message } : { data: (data ?? []) as Person[], error: null };
   });
   const people = pq.data ?? [];

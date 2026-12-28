@@ -190,13 +190,15 @@ export default function MapBuilderPage() {
   /* ---------- loading data ---------- */
 
   const load = useCallback(async () => {
+    if (!owner) return;
     const [pl, hl] = await Promise.all([
       supabase
         .from("places")
         .select(
           "id, folder_id, name, destination, address, description, phone, map_url, district, cadaster, city, latitude, longitude, folders(id, name)"
-        ),
-      supabase.from("hot_locations").select("id, name, description, city, latitude, longitude"),
+        )
+        .eq("user_id", owner!),
+      supabase.from("hot_locations").select("id, name, description, city, latitude, longitude").eq("user_id", owner!),
     ]);
     setLoadingItems(false);
     if (pl.error || hl.error) {
@@ -265,12 +267,14 @@ export default function MapBuilderPage() {
     setInfo(details);
     setInfoStatus("ready");
     setHidden(skipped);
-  }, [supabase]);
+  }, [supabase, owner]);
 
   const loadMaps = useCallback(async () => {
+    if (!owner) return;
     const { data, error } = await supabase
       .from("saved_maps")
       .select("id, name, mode, origin, stops, updated_at")
+      .eq("user_id", owner!)
       .order("updated_at", { ascending: false });
     if (error) {
       setMapsError(
@@ -282,7 +286,7 @@ export default function MapBuilderPage() {
     }
     setMapsError("");
     setMaps((data ?? []) as unknown as SavedMap[]);
-  }, [supabase]);
+  }, [supabase, owner]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
