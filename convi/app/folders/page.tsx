@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
+import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { DISTRICTS, districtSlug } from "@/lib/areas";
 import { useCachedQuery } from "@/lib/useCachedQuery";
@@ -15,9 +16,10 @@ type Counts = { byDistrict: Record<string, number>; unassigned: number; singles:
 
 export default function FoldersHome() {
   const supabase = useMemo(() => createClient(), []);
+  const readOnly = useReadOnly();
 
   // One small query (two columns) instead of one count request per district
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const q = useCachedQuery<Counts>(owner ? "folders:counts" : null, async () => {
     const rows: { district: string | null; folder_id: string | null }[] = [];
@@ -67,8 +69,8 @@ export default function FoldersHome() {
           href="/folders/regular"
           className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-center text-white hover:bg-indigo-700"
         >
-          <span className="text-lg font-medium">➕ Add folder</span>
-          <span className="text-xs opacity-90">Create folders and add locations</span>
+          <span className="text-lg font-medium">{readOnly ? "📁 Folders" : "➕ Add folder"}</span>
+          <span className="text-xs opacity-90">{readOnly ? "Open the folders" : "Create folders and add locations"}</span>
         </Link>
         <Link
           href="/folders/single"
@@ -77,7 +79,9 @@ export default function FoldersHome() {
           <span className="text-lg font-medium">📍 Single locations</span>
           <span className="text-xs text-muted">
             {singles === null
-              ? "Save a place without a folder"
+              ? readOnly
+                ? "Places without a folder"
+                : "Save a place without a folder"
               : `${singles} location${singles === 1 ? "" : "s"}`}
           </span>
         </Link>
@@ -105,7 +109,7 @@ export default function FoldersHome() {
         </div>
       </section>
 
-      <CustomCadastersManager />
+      {!readOnly && <CustomCadastersManager />}
     </main>
   );
 }

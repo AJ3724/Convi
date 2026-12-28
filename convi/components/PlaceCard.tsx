@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import PlaceForm from "@/components/PlaceForm";
 import { buttonClass } from "@/components/ui/styles";

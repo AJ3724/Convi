@@ -6,7 +6,8 @@ import { useOwnerId } from "@/lib/me";
 import { copyText } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import ShareButton from "@/components/sharing/ShareButton";
+import CopyButton from "@/components/sharing/CopyButton";
+import { useReadOnly } from "@/lib/viewing";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -56,7 +57,8 @@ export default function LocationsPage() {
   const [eName, setEName] = useState("");
   const [eDesc, setEDesc] = useState("");
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const readOnly = useReadOnly();
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const lq = useCachedQuery<Loc[]>(owner ? "hot_locations" : null, async () => {
     const { data, error } = await supabase
@@ -171,14 +173,11 @@ export default function LocationsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader
-        title="🔥 Hot locations"
-        back="/dashboard"
-        actions={<ShareButton target={{ kind: "hot_locations", title: "Hot locations" }} />}
-      />
+      <PageHeader title="🔥 Hot locations" back="/dashboard" />
+      {readOnly && items.length > 0 && <CopyButton kind="hot_locations" />}
 
-      {/* Capture */}
-      {!pos ? (
+      {/* Capture (not while viewing someone else's) */}
+      {readOnly ? null : !pos ? (
         <div className="space-y-2">
           <button
             onClick={locate}
@@ -345,14 +344,16 @@ export default function LocationsPage() {
                           💬 Send via WhatsApp
                         </a>
                       </div>
-                      <div className="flex gap-2">
-                        <button className={btn} onClick={() => startEdit(l)}>
-                          ✏️ Edit
-                        </button>
-                        <Button variant="danger" className="ml-auto" onClick={() => remove(l)}>
-                          Delete
-                        </Button>
-                      </div>
+                      {!readOnly && (
+                        <div className="flex gap-2">
+                          <button className={btn} onClick={() => startEdit(l)}>
+                            ✏️ Edit
+                          </button>
+                          <Button variant="danger" className="ml-auto" onClick={() => remove(l)}>
+                            Delete
+                          </Button>
+                        </div>
+                      )}
                     </>
                   )}
                 </div>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ViewingContext } from "@/lib/viewing";
 
 // Stale-while-revalidate for page data. Going back to a page shows the last data at once
 // and refreshes it in the background. The cache lives in memory only: login, logout and
@@ -17,7 +18,10 @@ export function clearQueryCache(prefix = "") {
 
 type State<T> = { key: string; data: T | undefined; error: string; loading: boolean };
 
-export function useCachedQuery<T>(key: string | null, fetcher: () => Promise<Result<T>>) {
+export function useCachedQuery<T>(rawKey: string | null, fetcher: () => Promise<Result<T>>) {
+  // while looking at someone else's screens, their data is cached apart from mine
+  const viewing = useContext(ViewingContext);
+  const key = rawKey && viewing ? `view:${viewing.ownerId}:${rawKey}` : rawKey;
   const fetchRef = useRef(fetcher);
   useEffect(() => {
     fetchRef.current = fetcher;

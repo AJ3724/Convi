@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { cleanName, type CustomCadaster } from "@/lib/areaSearch";
 import { collator, dbError } from "@/lib/places";
+import { dataOwnerId, useMe } from "@/lib/me";
 
 // The user's own cadasters (villages missing from lib/areas.ts), cached for the whole session.
 
@@ -12,6 +13,8 @@ type State = { list: CustomCadaster[]; error: string; loaded: boolean };
 const EMPTY: State = { list: [], error: "", loaded: false };
 let state: State = EMPTY;
 let inflight: Promise<void> | null = null;
+// whose list this is (me, or the account an admin opened); never someone who shares with me
+let owner: string | null = null;
 const listeners = new Set<() => void>();
 
 function setState(next: State) {
@@ -26,10 +29,14 @@ function subscribe(l: () => void) {
 
 export function refreshCustomCadasters(): Promise<void> {
   if (inflight) return inflight;
+  const who = owner;
+  if (!who) return Promise.resolve();
   inflight = (async () => {
+    // only my own rows: RLS also lets through cadasters of people who share their Folders with me
     const { data, error } = await createClient()
       .from("custom_cadasters")
-      .select("id, district, name");
+      .select("id, district, name")
+      .eq("user_id", who);
     if (error) setState({ ...state, error: dbError(error.message), loaded: true });
     else {
       const list = ((data ?? []) as CustomCadaster[]).sort(
@@ -45,9 +52,15 @@ export function refreshCustomCadasters(): Promise<void> {
 
 export function useCustomCadasters(): State {
   const s = useSyncExternalStore(subscribe, () => state, () => EMPTY);
+  const id = dataOwnerId(useMe());
   useEffect(() => {
+    if (!id) return;
+    if (id !== owner) {
+      owner = id;
+      setState(EMPTY);
+    }
     if (!state.loaded) refreshCustomCadasters();
-  }, []);
+  }, [id]);
   return s;
 }
 

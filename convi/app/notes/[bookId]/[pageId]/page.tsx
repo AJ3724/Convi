@@ -5,8 +5,8 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import SharedBanner from "@/components/sharing/SharedBanner";
-import { useShareAccess } from "@/lib/sharing/client";
+import { useOwnerId } from "@/lib/me";
+import { useReadOnly } from "@/lib/viewing";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -58,13 +58,18 @@ export default function EditorPage() {
   const [desc, setDesc] = useState("");
   const [when, setWhen] = useState("");
 
-  const q = useCachedQuery<{ title: string | null; bubbles: Bubble[] }>(`notes:page:${pageId}`, async () => {
+  // read only while viewing someone else's notes (their reminders are never shown or added)
+  const readOnly = useReadOnly();
+  // only a page of the shown owner (mine, or the person I'm viewing)
+  const owner = useOwnerId();
+  const q = useCachedQuery<{ title: string | null; bubbles: Bubble[] }>(owner ? `notes:page:${pageId}` : null, async () => {
     const [p, b] = await Promise.all([
-      supabase.from("pages").select("title").eq("id", pageId).maybeSingle(),
+      supabase.from("pages").select("title").eq("id", pageId).eq("book_id", bookId).eq("user_id", owner!).maybeSingle(),
       supabase
         .from("bubbles")
         .select("*, task_details(*), reminder_details(*), link_details(*)")
         .eq("page_id", pageId)
+        .eq("user_id", owner!)
         .order("position"),
     ]);
     const err = p.error ?? b.error;
@@ -80,11 +85,7 @@ export default function EditorPage() {
   const pageTitle = q.data?.title ?? "";
   const bubbles = q.data?.bubbles ?? [];
   const load = q.reload;
-  // in a book shared with me: "view" is read only; "edit" may change notes but not add reminders
-  const acc = useShareAccess("book", bookId);
-  const shared = acc.info && acc.info.access !== "owner" ? acc.info : null;
-  const readOnly = acc.access !== "owner" && acc.access !== "edit";
-  const types: BubbleType[] = shared ? ["text", "link", "task"] : ["text", "link", "task", "reminder"];
+  const types: BubbleType[] = ["text", "link", "task", "reminder"];
   const setBubbles = (f: (l: Bubble[]) => Bubble[]) => q.mutate((d) => ({ ...d, bubbles: f(d.bubbles) }));
 
   // report a failed save instead of silently losing it
@@ -95,7 +96,7 @@ export default function EditorPage() {
 
   async function renamePage(value: string) {
     const t = value.trim() || "Untitled";
-    if (t === pageTitle) return;
+    if (readOnly || t === pageTitle) return;
     const { error } = await supabase.from("pages").update({ title: t }).eq("id", pageId);
     if (check(error)) q.mutate((d) => ({ ...d, title: t }));
   }
@@ -203,13 +204,13 @@ export default function EditorPage() {
 
   const needsDate = type === "task" || type === "reminder";
 
-  if ((q.data && q.data.title === null) || acc.access === null) {
+  if (q.data && q.data.title === null) {
     return (
       <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6">
         <PageHeader title="Page not found" back={`/notes/${bookId}`} />
         <EmptyState
           icon="📄"
-          title="This page doesn't exist, was deleted, or is no longer shared with you."
+          title="This page doesn't exist or was deleted."
           action={<ButtonLink href={`/notes/${bookId}`}>Back to the book</ButtonLink>}
         />
       </main>
@@ -232,8 +233,6 @@ export default function EditorPage() {
             />
           }
         />
-
-        {shared && <SharedBanner info={shared} kind="book" refId={bookId} />}
 
         <ErrorText>{q.error || error}</ErrorText>
 

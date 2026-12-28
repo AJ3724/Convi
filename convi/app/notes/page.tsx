@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
+import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
@@ -22,7 +23,8 @@ export default function NotesPage() {
   const [title, setTitle] = useState("");
   const [color, setColor] = useState("#6366f1");
   const [busy, setBusy] = useState(false);
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const readOnly = useReadOnly();
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
 
   const books = useCachedQuery<Book[]>(owner ? "notes:books" : null, async () => {
@@ -70,6 +72,7 @@ export default function NotesPage() {
     <main className={pageClass}>
       <PageHeader title="Notes" back="/dashboard" />
 
+      {!readOnly && (
       <form onSubmit={addBook} className="flex items-end gap-2">
         <TextField
           label="New book title"
@@ -90,6 +93,7 @@ export default function NotesPage() {
           + Add
         </Button>
       </form>
+      )}
 
       <ErrorText>{books.error}</ErrorText>
 
@@ -98,7 +102,7 @@ export default function NotesPage() {
       ) : list.length === 0 ? (
         !books.error && (
           <EmptyState icon="📖" title="No books yet">
-            Type a title above and tap + Add to create your first book.
+            {readOnly ? null : "Type a title above and tap + Add to create your first book."}
           </EmptyState>
         )
       ) : (
@@ -112,9 +116,11 @@ export default function NotesPage() {
               <Link href={`/notes/${b.id}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold">
                 <span className="truncate">📖 {b.title}</span>
               </Link>
-              <Button variant="danger" onClick={() => removeBook(b)} aria-label={`Delete ${b.title}`}>
-                Delete
-              </Button>
+              {!readOnly && (
+                <Button variant="danger" onClick={() => removeBook(b)} aria-label={`Delete ${b.title}`}>
+                  Delete
+                </Button>
+              )}
             </li>
           ))}
         </ul>

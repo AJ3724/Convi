@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
+import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
@@ -18,13 +19,14 @@ type Folder = { id: string; name: string; color: string; places: { count: number
 
 export default function RegularFoldersPage() {
   const supabase = useMemo(() => createClient(), []);
+  const readOnly = useReadOnly();
   const dialogs = useDialogs();
   const toast = useToast();
   const [name, setName] = useState("");
   const [color, setColor] = useState("#0ea5e9");
   const [busy, setBusy] = useState(false);
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const fq = useCachedQuery<Folder[]>(owner ? "folders:list" : null, async () => {
     const { data, error } = await supabase
@@ -70,6 +72,7 @@ export default function RegularFoldersPage() {
     <main className={pageClass}>
       <PageHeader title="📁 Regular folders" back="/folders" />
 
+      {!readOnly && (
       <form onSubmit={addFolder} className="flex items-end gap-2">
         <TextField
           label="New folder name"
@@ -90,6 +93,7 @@ export default function RegularFoldersPage() {
           + Add
         </Button>
       </form>
+      )}
 
       <ErrorText>{fq.error}</ErrorText>
 
@@ -111,14 +115,16 @@ export default function RegularFoldersPage() {
                 {f.places?.[0]?.count ?? 0}
               </span>
             </Link>
-            <Button variant="danger" onClick={() => removeFolder(f)} aria-label={`Delete folder ${f.name}`}>
-              Delete
-            </Button>
+            {!readOnly && (
+              <Button variant="danger" onClick={() => removeFolder(f)} aria-label={`Delete folder ${f.name}`}>
+                Delete
+              </Button>
+            )}
           </li>
         ))}
       </ul>
       {!fq.loading && folders.length === 0 && !fq.error && (
-        <EmptyState icon="📁" title="No folders yet">Type a name above and tap + Add to create your first folder.</EmptyState>
+        <EmptyState icon="📁" title="No folders yet">{readOnly ? null : "Type a name above and tap + Add to create your first folder."}</EmptyState>
       )}
     </main>
   );

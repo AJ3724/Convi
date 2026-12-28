@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PlaceForm from "@/components/PlaceForm";
 import PlaceCard from "@/components/PlaceCard";
@@ -12,13 +11,11 @@ import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cardClass, pageClass } from "@/components/ui/styles";
-import ShareButton from "@/components/sharing/ShareButton";
-import SharedBanner from "@/components/sharing/SharedBanner";
-import type { Access } from "@/lib/sharing/client";
-import type { ShareTarget } from "@/lib/sharing/kinds";
+import CopyButton from "@/components/sharing/CopyButton";
+import { useReadOnly, useScopedRouter } from "@/lib/viewing";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
-import { dataOwnerId, useMe, useOwnerId } from "@/lib/me";
+import { useDraftId, useOwnerId } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -37,38 +34,33 @@ type Props = {
   title: string;
   icon: string;
   backHref: string;
-  // null or "owner": my own folder. "view"/"edit": a folder someone shared with me.
-  access?: Access | null;
-  share?: ShareTarget; // what the Share button shares (owner only)
 };
 
 // The list of places in one folder, or of the single locations: search, add, edit, delete, draw map.
-export default function PlaceCollection({ folderId, title, icon, backHref, access = null, share }: Props) {
-  const shared = access && access.access !== "owner" ? access : null;
-  const canWrite = !shared || shared.access === "edit";
-  const router = useRouter();
+// While viewing someone else's screens it is read only (the database refuses writes anyway).
+export default function PlaceCollection({ folderId, title, icon, backHref }: Props) {
+  const readOnly = useReadOnly();
+  const canWrite = !readOnly;
+  const router = useScopedRouter();
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
   const toast = useToast();
-  const me = useMe();
+  const draftId = useDraftId();
 
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
-  const pq = useCachedQuery<Place[]>(folderId || owner ? `places:folder:${folderId ?? "single"}` : null, async () => {
-    const base = supabase.from("places").select(PLACE_COLUMNS);
-    // a folder's places all belong to the folder's owner; "single" is my own folder-less places
-    const { data, error } = await (folderId
-      ? base.eq("folder_id", folderId)
-      : base.is("folder_id", null).eq("user_id", owner!));
+  const pq = useCachedQuery<Place[]>(owner ? `places:folder:${folderId ?? "single"}` : null, async () => {
+    const base = supabase.from("places").select(PLACE_COLUMNS).eq("user_id", owner!);
+    const { data, error } = await (folderId ? base.eq("folder_id", folderId) : base.is("folder_id", null));
     return error ? { data: null, error: dbError(error.message) } : { data: (data ?? []) as Place[], error: null };
   });
   // folder names for the "move to folder" select
-  const fq = useCachedQuery<FolderRef[]>(owner ? "folders:refs" : null, async () => {
+  const fq = useCachedQuery<FolderRef[]>(owner && !readOnly ? "folders:refs" : null, async () => {
     const { data, error } = await supabase
       .from("folders")
       .select("id, name")
@@ -133,10 +125,9 @@ export default function PlaceCollection({ folderId, title, icon, backHref, acces
 
   async function drawMap() {
     setError("");
-    const owner = dataOwnerId(me);
-    if (!owner) return;
+    if (!draftId) return;
     const r = await sendToMapBuilder(shown, title, {
-      ownerId: owner,
+      ownerId: draftId,
       confirm: (message) =>
         dialogs.confirm({
           title: "Replace your unsaved map?",
@@ -150,12 +141,10 @@ export default function PlaceCollection({ folderId, title, icon, backHref, acces
 
   return (
     <main className={pageClass}>
-      <PageHeader
-        title={title ? `${icon} ${title}` : "…"}
-        back={backHref}
-        actions={share && !shared ? <ShareButton target={share} /> : undefined}
-      />
-      {shared && folderId && <SharedBanner info={shared} kind="folder" refId={folderId} />}
+      <PageHeader title={title ? `${icon} ${title}` : "…"} back={backHref} />
+      {readOnly && places.length > 0 && (
+        <CopyButton kind={folderId ? "folder" : "single_locations"} refId={folderId} />
+      )}
 
       {!folderId && (
         <p className="text-sm text-muted">
@@ -193,7 +182,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref, acces
         </div>
       )}
 
-      {places.length > 0 && !shared && (
+      {places.length > 0 && (
         <div className="space-y-1">
           <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
             🗺 Draw map of {search.trim() ? "these" : what} ({mappable})
@@ -218,7 +207,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref, acces
             onSave={canWrite ? (v) => savePlace(p, v) : undefined}
             onDelete={canWrite ? () => removePlace(p) : undefined}
             highlight={highlightId === p.id}
-            folders={shared ? undefined : folders}
+            folders={readOnly ? undefined : folders}
           />
         ))}
       </ul>

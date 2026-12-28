@@ -6,7 +6,7 @@ import { useOwnerId } from "@/lib/me";
 import { copyText as copyToClipboard, normalizePhone } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import ShareButton from "@/components/sharing/ShareButton";
+import { useReadOnly } from "@/lib/viewing";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -65,7 +65,8 @@ export default function EmailsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newLabel, setNewLabel] = useState("");
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const readOnly = useReadOnly();
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const pq = useCachedQuery<Person[]>(owner ? "emails" : null, async () => {
     const { data, error } = await supabase
@@ -248,7 +249,7 @@ export default function EmailsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="Emails" back="/dashboard" actions={<ShareButton target={{ kind: "emails", title: "Emails" }} />} />
+      <PageHeader title="Emails" back="/dashboard" />
 
       <div className="flex gap-2">
         <input
@@ -259,19 +260,21 @@ export default function EmailsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Button
-          variant={showForm ? "secondary" : "primary"}
-          className="shrink-0"
-          onClick={() => setShowForm(!showForm)}
-          aria-expanded={showForm}
-        >
-          {showForm ? "Cancel" : "+ Add"}
-        </Button>
+        {!readOnly && (
+          <Button
+            variant={showForm ? "secondary" : "primary"}
+            className="shrink-0"
+            onClick={() => setShowForm(!showForm)}
+            aria-expanded={showForm}
+          >
+            {showForm ? "Cancel" : "+ Add"}
+          </Button>
+        )}
       </div>
 
       <ErrorText>{pq.error || error}</ErrorText>
 
-      {showForm && (
+      {showForm && !readOnly && (
         <form
           onSubmit={addPerson}
           className={`${cardClass} space-y-3 p-4`}
@@ -471,13 +474,15 @@ export default function EmailsPage() {
                             <p className="break-all text-sm font-medium">{a.email}</p>
                             {a.label && <p className="text-xs text-muted">{a.label}</p>}
                           </div>
-                          <button
-                            className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
-                            onClick={() => removeEmail(p, a)}
-                            aria-label={`Remove ${a.email}`}
-                          >
-                            ✕
-                          </button>
+                          {!readOnly && (
+                            <button
+                              className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
+                              onClick={() => removeEmail(p, a)}
+                              aria-label={`Remove ${a.email}`}
+                            >
+                              ✕
+                            </button>
+                          )}
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -519,6 +524,7 @@ export default function EmailsPage() {
                   </div>
 
                   {/* Add another email to this person */}
+                  {!readOnly && (
                   <div className="space-y-2">
                     <p className="text-sm font-medium">Add another email to {p.name}</p>
                     <div className="flex gap-2">
@@ -548,8 +554,9 @@ export default function EmailsPage() {
                       + Add email
                     </button>
                   </div>
+                  )}
 
-                  {!editing && (
+                  {!editing && !readOnly && (
                     <div className="flex gap-2">
                       <button className={btn} onClick={() => startEdit(p)}>
                         ✏️ Edit details
@@ -570,7 +577,7 @@ export default function EmailsPage() {
           icon="✉️"
           title={people.length === 0 ? "No entries yet" : "Nothing matches your search."}
           action={
-            people.length === 0 && !showForm ? (
+            people.length === 0 && !showForm && !readOnly ? (
               <Button variant="primary" onClick={() => setShowForm(true)}>
                 + Add a person
               </Button>

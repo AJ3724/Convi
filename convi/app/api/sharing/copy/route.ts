@@ -2,7 +2,6 @@ import { type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { UUID_RE, jsonError, jsonOk, readJson } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
-import { REF_KINDS, isShareKind, type ShareKind } from "@/lib/sharing/kinds";
 import { requireSharer } from "@/lib/sharing/server";
 
 export const dynamic = "force-dynamic";
@@ -22,41 +21,56 @@ const must = (r: { data: unknown; error: { message: string } | null }, what: str
   return r.data;
 };
 
-// "Copy to my account": only when the owner allowed it. Everything is read with the
-// recipient's own session (RLS decides what is visible) and written as the recipient's
-// own new rows, so the copy is independent of the original.
+// What a viewer can copy, and the section that must allow it
+const COPYABLE = {
+  folder: "folders",
+  single_locations: "folders",
+  district: "folders",
+  saved_map: "maps",
+  hot_locations: "hot_locations",
+  book: "notes",
+} as const;
+type CopyKind = keyof typeof COPYABLE;
+const isCopyKind = (v: unknown): v is CopyKind => typeof v === "string" && Object.hasOwn(COPYABLE, v);
+
+// "Copy to my account": only when the owner turned on "Let them copy" for the section.
+// Everything is read with the viewer's own session (RLS decides what is visible) and
+// written as the viewer's own new rows, so the copy is independent of the original.
+// Contacts and emails can never be copied.
 export async function POST(request: NextRequest) {
   const g = await requireSharer(request);
   if (!g.ok) return g.response;
   const b = await readJson<{ kind?: unknown; refId?: unknown; refKey?: unknown; ownerId?: unknown }>(request, 2048);
-  if (!b || !isShareKind(b.kind)) return jsonError(400, "That can't be copied.");
-  const kind: ShareKind = b.kind;
-  if (kind === "contacts" || kind === "emails") return jsonError(400, "Contacts and emails can't be copied.");
+  if (!b || !isCopyKind(b.kind)) return jsonError(400, "That can't be copied.");
+  const kind: CopyKind = b.kind;
   const refId = typeof b.refId === "string" && UUID_RE.test(b.refId) ? b.refId : null;
   const refKey = kind === "district" && typeof b.refKey === "string" ? b.refKey.slice(0, 80) : null;
   const ownerId = typeof b.ownerId === "string" && UUID_RE.test(b.ownerId) ? b.ownerId : null;
-  if (REF_KINDS.includes(kind) ? !refId : !ownerId) return jsonError(400, "Invalid item.");
+  if (!ownerId || ownerId === g.caller.id) return jsonError(400, "Invalid item.");
+  if ((kind === "folder" || kind === "saved_map" || kind === "book") && !refId) return jsonError(400, "Invalid item.");
+  if (kind === "district" && !refKey) return jsonError(400, "Invalid item.");
 
   const db = await createClient();
-  const { data: access } = await db.rpc("share_access", {
-    p_kind: kind,
-    p_ref: refId,
-    p_key: refKey,
-    p_owner: ownerId,
-  });
-  const a = access as { access?: string; allow_copy?: boolean; owner_id?: string; owner_name?: string } | null;
-  if (!a || (a.access !== "view" && a.access !== "edit") || a.allow_copy !== true) {
+  const { data: access } = await db.rpc("view_access", { p_owner: ownerId });
+  const a = access as { copy_sections?: string[]; owner_name?: string | null } | null;
+  if (!a || !Array.isArray(a.copy_sections) || !a.copy_sections.includes(COPYABLE[kind])) {
     return jsonError(403, "The owner hasn't allowed copying this.");
   }
-  const owner = a.owner_id as string;
+  const owner = ownerId;
   const from = a.owner_name ?? "someone";
 
   try {
     let made: { kind: string; id: string | null };
     switch (kind) {
       case "folder": {
-        const f = must(await db.from("folders").select("name, color").eq("id", refId!).maybeSingle(), "folder");
-        const places = must(await db.from("places").select("*").eq("folder_id", refId!), "places") as Row[];
+        const f = must(
+          await db.from("folders").select("name, color").eq("id", refId!).eq("user_id", owner).maybeSingle(),
+          "folder"
+        );
+        const places = must(
+          await db.from("places").select("*").eq("folder_id", refId!).eq("user_id", owner),
+          "places"
+        ) as Row[];
         made = await copyPlaces(db, places, `${(f as Row).name as string} (copy)`, (f as Row).color as string | null);
         break;
       }
@@ -77,7 +91,7 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "saved_map": {
-        const m = must(await db.from("saved_maps").select("*").eq("id", refId!).maybeSingle(), "map") as Row;
+        const m = must(await db.from("saved_maps").select("*").eq("id", refId!).eq("user_id", owner).maybeSingle(), "map") as Row;
         // stops keep their coordinates and labels, but no longer point at the owner's places
         const stops = Array.isArray(m.stops)
           ? (m.stops as Row[]).map((s) => {
@@ -94,11 +108,9 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "book": {
-        made = await copyBook(db, refId!);
+        made = await copyBook(db, refId!, owner);
         break;
       }
-      default:
-        return jsonError(400, "That can't be copied.");
     }
     await g.admin.rpc("sharing_log", {
       p_actor: g.caller.id,
@@ -127,9 +139,9 @@ async function copyPlaces(db: SupabaseClient, places: Row[], name: string, color
   return { kind: "folder", id: fid };
 }
 
-async function copyBook(db: SupabaseClient, bookId: string) {
-  const book = must(await db.from("books").select("*").eq("id", bookId).maybeSingle(), "book") as Row;
-  const pages = must(await db.from("pages").select("*").eq("book_id", bookId), "pages") as Row[];
+async function copyBook(db: SupabaseClient, bookId: string, owner: string) {
+  const book = must(await db.from("books").select("*").eq("id", bookId).eq("user_id", owner).maybeSingle(), "book") as Row;
+  const pages = must(await db.from("pages").select("*").eq("book_id", bookId).eq("user_id", owner), "pages") as Row[];
   const ids = pages.map((p) => p.id as string);
   const bubbles = ids.length
     ? (must(await db.from("bubbles").select("*, task_details(*), link_details(*)").in("page_id", ids), "notes") as Row[])
