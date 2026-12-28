@@ -4,7 +4,7 @@ import { AREAS } from "@/lib/areas";
 
 export type Place = {
   id: string;
-  folder_id: string;
+  folder_id: string | null; // null = single location (no folder)
   name: string;
   destination: string | null;
   description: string | null;
@@ -20,6 +20,32 @@ export type Place = {
 export const PLACE_COLUMNS =
   "id, folder_id, name, destination, description, address, map_url, phone, latitude, longitude, district, cadaster";
 
+// Supabase returns an embedded row as an object or a one-item array
+export type Maybe<T> = T | T[] | null;
+export const first = <T,>(x: Maybe<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
+
+export type FolderRef = { id: string; name: string };
+export type PlaceWithFolder = Place & { folders?: Maybe<FolderRef> };
+export const folderOf = (p: PlaceWithFolder): FolderRef | null => first(p.folders ?? null);
+
+export const SINGLE_LABEL = "Single location";
+
+// Where a saved place lives in the app (its folder page, scrolled to its card)
+export const placeHref = (p: { id: string; folder_id: string | null }) =>
+  `${p.folder_id ? `/folders/${p.folder_id}` : "/folders/single"}#place-${p.id}`;
+
+// Google Maps for a pin: the saved link when there is one, otherwise the coordinates
+export const googlePinUrl = (lat: number, lng: number, mapUrl?: string | null) =>
+  mapUrl || `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    window.prompt("Copy:", text);
+  }
+}
+
 export type PlaceFormValues = {
   link: string;
   district: string;
@@ -30,6 +56,7 @@ export type PlaceFormValues = {
   phone: string;
   lat: string;
   lng: string;
+  folderId?: string; // only when the form offers moving the place; "" = no folder
 };
 
 export type PlaceRow = {
@@ -131,11 +158,29 @@ export async function preparePlace(
   };
 }
 
+export const MIGRATION_MSG =
+  "The database isn't up to date for single locations and custom cadasters. Run supabase/migrations/20261228120000_single_locations_custom_cadasters.sql in the Supabase SQL editor first.";
+
 export function dbError(message: string) {
+  if (/folder_id/i.test(message) && /null/i.test(message)) return MIGRATION_MSG;
+  if (/custom_cadasters/i.test(message)) return MIGRATION_MSG;
   return /column/i.test(message) && /district|cadaster|destination/i.test(message)
     ? "The database is missing the new columns (district, cadaster or destination). Run the SQL steps in Supabase first."
     : message;
 }
+
+// Values for editing an existing place in PlaceForm
+export const initialFor = (p: Place): Partial<PlaceFormValues> => ({
+  link: p.map_url ?? "",
+  district: p.district ?? "",
+  cadaster: p.cadaster ?? "",
+  name: p.name,
+  destination: p.destination ?? "",
+  comment: p.description ?? "",
+  phone: p.phone ?? "",
+  lat: p.latitude !== null ? String(p.latitude) : "",
+  lng: p.longitude !== null ? String(p.longitude) : "",
+});
 
 // Search: cadaster, phone, location name, destination (also the comment and district)
 export function matchesSearch(p: Place, raw: string) {

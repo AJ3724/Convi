@@ -9,7 +9,7 @@ import {
   type AreaMatch,
 } from "@/lib/areaSearch";
 import { coordsFromInput } from "@/lib/mapLinks";
-import type { PlaceFormValues } from "@/lib/places";
+import type { FolderRef, PlaceFormValues } from "@/lib/places";
 
 const field =
   "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
@@ -23,9 +23,10 @@ type Props = {
   submitLabel: string;
   onSubmit: (v: PlaceFormValues) => Promise<string | null>; // returns an error message, or null
   onCancel?: () => void;
+  folders?: FolderRef[]; // shows a Folder select so the place can be moved
 };
 
-export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: Props) {
+export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, folders }: Props) {
   const init = initial ?? {};
   const initDistrict = init.district && AREAS[init.district] ? init.district : "";
   const initCadaster = init.cadaster ?? "";
@@ -43,6 +44,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
   const [phone, setPhone] = useState(init.phone ?? "");
   const [lat, setLat] = useState(init.lat ?? "");
   const [lng, setLng] = useState(init.lng ?? "");
+  const [folderId, setFolderId] = useState(init.folderId ?? "");
   const [manual, setManual] = useState(false);
   const [hint, setHint] = useState("");
   const [error, setError] = useState("");
@@ -123,6 +125,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
       phone,
       lat: la,
       lng: ln,
+      ...(folders ? { folderId } : {}),
     });
     setBusy(false);
     if (err) setError(err);
@@ -306,6 +309,24 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel }: 
           {manual ? "Use the link instead" : "Enter manually"}
         </button>
       </div>
+
+      {folders && (
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">Folder</span>
+          <select
+            className={selectField}
+            value={folderId}
+            onChange={(e) => setFolderId(e.target.value)}
+          >
+            <option value="">No folder (single location)</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                📁 {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {error && <p className="text-sm text-red-500">{error}</p>}
 

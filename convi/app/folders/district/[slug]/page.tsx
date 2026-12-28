@@ -4,28 +4,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import { districtFromSlug } from "@/lib/areas";
-import PlaceForm from "@/components/PlaceForm";
+import PlaceCard from "@/components/PlaceCard";
+import { useHashTarget } from "@/lib/useHashTarget";
 import {
   PLACE_COLUMNS,
   byCadaster,
   collator,
-  coordText,
   dbError,
   hasCoords,
-  mapsLink,
   matchesSearch,
   preparePlace,
   sendToMapBuilder,
   type Place,
   type PlaceFormValues,
+  type PlaceWithFolder,
 } from "@/lib/places";
 
-type Maybe<T> = T | T[] | null;
-type Row = Place & { folders: Maybe<{ name: string }> };
-
-const first = <T,>(x: Maybe<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
+type Row = PlaceWithFolder;
 const keyOf = (c: string | null) => (c ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const NONE = "__none__";
 
@@ -35,17 +31,6 @@ const input =
   "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
 const chip =
   "inline-flex min-h-9 items-center rounded-full border px-3 text-sm whitespace-nowrap";
-
-const initialFor = (p: Place): Partial<PlaceFormValues> => ({
-  link: p.map_url ?? "",
-  district: p.district ?? "",
-  cadaster: p.cadaster ?? "",
-  name: p.name,
-  comment: p.description ?? "",
-  phone: p.phone ?? "",
-  lat: p.latitude !== null ? String(p.latitude) : "",
-  lng: p.longitude !== null ? String(p.longitude) : "",
-});
 
 export default function DistrictPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -61,20 +46,21 @@ export default function DistrictPage() {
   const [search, setSearch] = useState("");
   const [cad, setCad] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [editId, setEditId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(async () => {
     if (unknown) return;
-    let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(name)`);
+    let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(id, name)`);
     query = district ? query.eq("district", district) : query.is("district", null);
     const { data, error } = await query;
     if (error) setError(dbError(error.message));
     else setPlaces((data ?? []) as unknown as Row[]);
+    setLoaded(true);
   }, [supabase, district, unknown]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
     load();
   }, [load]);
 
@@ -83,28 +69,20 @@ export default function DistrictPage() {
     if (error || !row) return error ?? "Could not save.";
     const { error: dbErr } = await supabase.from("places").update(row).eq("id", p.id);
     if (dbErr) return dbError(dbErr.message);
-    setEditId(null);
     setOpenId(null);
     load();
     return null;
   }
 
-  async function copyCoords(p: Place) {
-    if (!hasCoords(p)) return;
-    const text = coordText(p);
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      window.prompt("Copy the coordinates:", text);
+  const highlightId = useHashTarget(
+    loaded,
+    places.map((p) => p.id),
+    (id) => {
+      setSearch("");
+      setCad("all");
+      setOpenId(id);
     }
-    setCopied(p.id);
-    setTimeout(() => setCopied(null), 1500);
-  }
-
-  function toggle(id: string) {
-    setOpenId(openId === id ? null : id);
-    setEditId(null);
-  }
+  );
 
   // cadaster chips with counts
   const cadasters = useMemo(() => {
@@ -212,122 +190,28 @@ export default function DistrictPage() {
             {g.label} ({g.items.length})
           </h2>
           <ul className="space-y-3">
-            {g.items.map((p) => {
-              const open = openId === p.id;
-              const editing = editId === p.id;
-              const mapUrl = mapsLink(p);
-              const folder = first(p.folders);
-
-              return (
-                <li
-                  key={p.id}
-                  className="overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggle(p.id)}
-                    aria-expanded={open}
-                    className="flex w-full items-start gap-3 p-4 text-left"
-                  >
-                    <span className="block min-w-0 flex-1 space-y-1">
-                      <span className="block break-words font-semibold">{p.name}</span>
-                      {p.phone && (
-                        <span className="block text-sm text-gray-500">📞 {p.phone}</span>
-                      )}
-                      {p.description && (
-                        <span className="block break-words text-sm">{p.description}</span>
-                      )}
-                      {folder && (
-                        <span className="block text-xs text-gray-500">📁 {folder.name}</span>
-                      )}
-                    </span>
-                    <span
-                      className={`shrink-0 text-gray-500 transition-transform ${
-                        open ? "rotate-180" : ""
-                      }`}
-                      aria-hidden
-                    >
-                      ▾
-                    </span>
-                  </button>
-
-                  {open && (
-                    <div className="space-y-3 border-t border-gray-300 p-4 dark:border-gray-700">
-                      {editing ? (
-                        <PlaceForm
-                          key={p.id}
-                          initial={initialFor(p)}
-                          submitLabel="Save changes"
-                          onSubmit={(v) => savePlace(p, v)}
-                          onCancel={() => setEditId(null)}
-                        />
-                      ) : (
-                        <>
-                          <div className="space-y-1 text-sm text-gray-500">
-                            {p.address && <p className="break-words">🏠 {p.address}</p>}
-                            {hasCoords(p) ? (
-                              <p className="font-mono">{coordText(p)}</p>
-                            ) : (
-                              <p>No coordinates. Edit and add a map link.</p>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            {mapUrl && (
-                              <a
-                                href={mapUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={btn}
-                              >
-                                🗺 Open map
-                              </a>
-                            )}
-                            {hasCoords(p) && (
-                              <button className={btn} onClick={() => copyCoords(p)}>
-                                {copied === p.id ? "Copied ✓" : "📋 Copy coords"}
-                              </button>
-                            )}
-                            {p.phone && (
-                              <>
-                                <a href={dialUrl(p.phone)} className={btn}>📞 Dial</a>
-                                <a
-                                  href={whatsappUrl(p.phone)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className={btn}
-                                >
-                                  💬 WhatsApp
-                                </a>
-                              </>
-                            )}
-                          </div>
-
-                          <div className="flex gap-2">
-                            <button className={btn} onClick={() => setEditId(p.id)}>
-                              ✏️ Edit
-                            </button>
-                            <Link href={`/folders/${p.folder_id}`} className={btn}>
-                              📁 Open folder
-                            </Link>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {g.items.map((p) => (
+              <PlaceCard
+                key={p.id}
+                place={p}
+                open={openId === p.id}
+                onToggle={() => setOpenId(openId === p.id ? null : p.id)}
+                onSave={(v) => savePlace(p, v)}
+                highlight={highlightId === p.id}
+                showCadaster={false}
+                showFolder
+              />
+            ))}
           </ul>
         </section>
       ))}
 
-      {shown.length === 0 && (
+      {loaded && shown.length === 0 && (
         <p className="text-gray-500">
           {places.length === 0
             ? isUnassigned
               ? "Nothing left to sort."
-              : "No locations in this district yet. Add one from a folder and choose this district."
+              : "No locations in this district yet. Add one from a folder or Single locations and choose this district."
             : "No locations match your search."}
         </p>
       )}

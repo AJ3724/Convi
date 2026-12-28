@@ -12,6 +12,7 @@ export default function FoldersHome() {
   const supabase = useMemo(() => createClient(), []);
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [unassigned, setUnassigned] = useState(0);
+  const [singles, setSingles] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -20,6 +21,7 @@ export default function FoldersHome() {
       const results = await Promise.all([
         ...DISTRICTS.map((d) => head().eq("district", d)),
         head().is("district", null),
+        head().is("folder_id", null),
       ]);
       const bad = results.find((r) => r.error);
       if (bad?.error) {
@@ -35,6 +37,7 @@ export default function FoldersHome() {
       });
       setCounts(c);
       setUnassigned(results[DISTRICTS.length].count ?? 0);
+      setSingles(results[DISTRICTS.length + 1].count ?? 0);
     })();
   }, [supabase]);
 
@@ -50,13 +53,26 @@ export default function FoldersHome() {
 
       {error && <p className="text-sm text-red-500">{error}</p>}
 
-      <Link
-        href="/folders/regular"
-        className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-indigo-600 px-4 text-white"
-      >
-        <span className="text-lg font-medium">➕ Add folder</span>
-        <span className="text-xs opacity-90">Create folders and add locations</span>
-      </Link>
+      <div className="grid grid-cols-2 gap-3">
+        <Link
+          href="/folders/regular"
+          className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-center text-white"
+        >
+          <span className="text-lg font-medium">➕ Add folder</span>
+          <span className="text-xs opacity-90">Create folders and add locations</span>
+        </Link>
+        <Link
+          href="/folders/single"
+          className="flex min-h-16 flex-col items-center justify-center rounded-xl border border-indigo-600 px-3 py-2 text-center"
+        >
+          <span className="text-lg font-medium">📍 Single locations</span>
+          <span className="text-xs text-gray-500">
+            {singles === null
+              ? "Save a place without a folder"
+              : `${singles} location${singles === 1 ? "" : "s"}`}
+          </span>
+        </Link>
+      </div>
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">By district</h2>

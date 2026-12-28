@@ -1,0 +1,180 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { dialUrl, whatsappUrl } from "@/lib/contactActions";
+import PlaceForm from "@/components/PlaceForm";
+import {
+  SINGLE_LABEL,
+  coordText,
+  copyText,
+  folderOf,
+  hasCoords,
+  initialFor,
+  mapsLink,
+  placeHref,
+  type FolderRef,
+  type PlaceFormValues,
+  type PlaceWithFolder,
+} from "@/lib/places";
+
+const btn =
+  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
+
+type Props = {
+  place: PlaceWithFolder;
+  open: boolean;
+  onToggle: () => void;
+  onSave: (v: PlaceFormValues) => Promise<string | null>;
+  onDelete?: () => void;
+  highlight?: boolean;
+  showCadaster?: boolean; // district pages already group by cadaster
+  showFolder?: boolean; // folder name line and "Open folder" link
+  folders?: FolderRef[]; // offer moving the place to another folder
+};
+
+export default function PlaceCard({
+  place: p,
+  open,
+  onToggle,
+  onSave,
+  onDelete,
+  highlight = false,
+  showCadaster = true,
+  showFolder = false,
+  folders,
+}: Props) {
+  const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const mapUrl = mapsLink(p);
+  const folder = folderOf(p);
+
+  async function copyCoords() {
+    if (!hasCoords(p)) return;
+    await copyText(coordText(p));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
+  async function save(v: PlaceFormValues) {
+    const err = await onSave(v);
+    if (!err) setEditing(false);
+    return err;
+  }
+
+  return (
+    <li
+      id={`place-${p.id}`}
+      className={`scroll-mt-4 overflow-hidden rounded-2xl border transition-shadow duration-700 ${
+        highlight
+          ? "border-indigo-500 ring-4 ring-indigo-400/60"
+          : "border-gray-300 dark:border-gray-700"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          setEditing(false);
+          onToggle();
+        }}
+        aria-expanded={open}
+        className="flex w-full items-start gap-3 p-4 text-left"
+      >
+        <span className="block min-w-0 flex-1 space-y-1">
+          <span className="block break-words font-semibold">{p.name}</span>
+          {p.destination && (
+            <span className="block break-words text-sm text-gray-500">🎯 {p.destination}</span>
+          )}
+          {showCadaster && (
+            <span className="block break-words text-sm text-gray-500">
+              {p.cadaster
+                ? `📍 ${p.cadaster}${p.district ? ` · ${p.district}` : ""}`
+                : "📍 No district yet"}
+            </span>
+          )}
+          {p.phone && <span className="block text-sm text-gray-500">📞 {p.phone}</span>}
+          {p.description && <span className="block break-words text-sm">{p.description}</span>}
+          {showFolder && (
+            <span className="block text-xs text-gray-500">
+              {folder ? `📁 ${folder.name}` : `📍 ${SINGLE_LABEL}`}
+            </span>
+          )}
+        </span>
+        <span
+          className={`shrink-0 text-gray-500 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
+        >
+          ▾
+        </span>
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-gray-300 p-4 dark:border-gray-700">
+          {editing ? (
+            <PlaceForm
+              key={p.id}
+              initial={{ ...initialFor(p), folderId: p.folder_id ?? "" }}
+              folders={folders}
+              submitLabel="Save changes"
+              onSubmit={save}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <div className="space-y-1 text-sm text-gray-500">
+                {p.address && <p className="break-words">🏠 {p.address}</p>}
+                {hasCoords(p) ? (
+                  <p className="font-mono">{coordText(p)}</p>
+                ) : (
+                  <p>No coordinates. Edit and add a map link.</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {mapUrl && (
+                  <a href={mapUrl} target="_blank" rel="noopener noreferrer" className={btn}>
+                    🗺 Open map
+                  </a>
+                )}
+                {hasCoords(p) && (
+                  <button className={btn} onClick={copyCoords}>
+                    {copied ? "Copied ✓" : "📋 Copy coords"}
+                  </button>
+                )}
+                {p.phone && (
+                  <>
+                    <a href={dialUrl(p.phone)} className={btn}>📞 Dial</a>
+                    <a
+                      href={whatsappUrl(p.phone)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={btn}
+                    >
+                      💬 WhatsApp
+                    </a>
+                  </>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button className={btn} onClick={() => setEditing(true)}>
+                  ✏️ Edit
+                </button>
+                {showFolder && (
+                  <Link href={placeHref(p)} className={btn}>
+                    {folder ? "📁 Open folder" : "📍 Open single locations"}
+                  </Link>
+                )}
+                {onDelete && (
+                  <button className={`${btn} ml-auto text-red-500`} onClick={onDelete}>
+                    Delete
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
