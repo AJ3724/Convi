@@ -16,6 +16,7 @@ Environment variables (in `.env.local`, never committed):
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser and server |
 | `SUPABASE_SECRET_KEY` | **server only**: admin API, export/import, reminders |
 | `ACCESS_COOKIE_SECRET` | optional, server only. Signs the 60-second account-status cookie. Falls back to `SUPABASE_SECRET_KEY` |
+| `NEXT_PUBLIC_APP_URL` | optional, e.g. `https://convi.example.com`. The address invitation links use. If it isn't set, the links use Vercel's production domain |
 | VAPID / reminder variables | unchanged |
 
 ## Supabase setup (manual, one time)
@@ -25,7 +26,8 @@ Environment variables (in `.env.local`, never committed):
    2. `supabase/migrations/20261229090000_roles_and_accounts.sql`
    3. Optional, for speed: `supabase/migrations/20261229090100_optional_indexes.sql` (adds indexes only and skips missing tables)
    4. `supabase/migrations/20261230090000_groups_and_sharing.sql` (groups and sharing; needs step 2 first)
-   5. Optional check: run `supabase/tests/sharing_rls.sql`. It creates throwaway test accounts inside a transaction, prints `ok …` for each of about 110 checks, ends with `ALL SHARING CHECKS PASSED` and rolls everything back.
+   5. `supabase/migrations/20261231090000_sharing_member_access.sql` (lets a group owner or group admin hide a group share from one member)
+   6. Optional check: run `supabase/tests/sharing_rls.sql`. It creates throwaway test accounts inside a transaction, prints `ok …` for each of about 110 checks, ends with `ALL SHARING CHECKS PASSED` and rolls everything back.
 
    Until step 2 has run, the dashboard and the admin page show a "run the accounts migration" message.
 2. **Keep sign-ups disabled:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Accounts are created only from `/admin`.
@@ -77,4 +79,7 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/profiles?user_id=eq.<their-id>" \
 - **Recipients can't re-share.** Only the owner of an item can create a share for it.
 - **Administrators get no view into sharing.** In "Open as user" the super admin sees only that user's own data, never what others share with them, and can't create or answer shares for them. Sharing actions are logged in `sharing_events`, separate from the admin audit log.
 - **Reminders and push notifications are never shared.** Recipients can see a reminder's time in a shared book, but notifications go only to the owner's devices.
+- **Groups:** the owner or a group admin can hide any group share from one member: in the group, under *What the group can see*, tap the member's name. The person who shared the item can do the same. Everyone else keeps access.
+- **Share several things at once:** use *Sharing → Share with a person* to send one invitation (or share directly with someone you already know), and *Share my things with this group* inside a group. Members see these items as soon as they join.
+- **Invitation links always use the production address.** A deployment-specific `*.vercel.app` address (with a random part) is protected by Vercel's Deployment Protection, so visitors see "Log in to Vercel". Open Convi on its production domain, or set `NEXT_PUBLIC_APP_URL`.
 - No Supabase dashboard settings need to change for sharing.

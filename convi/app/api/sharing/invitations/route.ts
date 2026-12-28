@@ -1,7 +1,7 @@
 import { type NextRequest } from "next/server";
 import { EMAIL_RE, UUID_RE, jsonError, jsonOk, readJson } from "@/lib/auth/server";
 import { EDIT_KINDS, REF_KINDS, SENSITIVE_KINDS, isShareKind } from "@/lib/sharing/kinds";
-import { expiresIn, newToken, parseDays, requireSharer, sharingRpc } from "@/lib/sharing/server";
+import { appOrigin, expiresIn, newToken, parseDays, requireSharer, sharingRpc } from "@/lib/sharing/server";
 
 export const dynamic = "force-dynamic";
 
@@ -77,5 +77,5 @@ export async function POST(request: NextRequest) {
   });
   if (!r.ok) return r.response;
   // the only time the token leaves the server
-  return jsonOk({ id: r.data.id, path: `/invite/${token}` });
+  return jsonOk({ id: r.data.id, url: `${appOrigin(request)}/invite/${token}` });
 }

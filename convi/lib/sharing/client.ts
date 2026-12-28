@@ -58,6 +58,22 @@ export type MyGroup = {
   created_at: string;
 };
 
+export type GroupShare = {
+  grant_id: string;
+  owner_id: string;
+  owner_name: string;
+  kind: ShareKind;
+  ref_id: string | null;
+  ref_key: string | null;
+  title: string;
+  permission: Permission;
+  allow_copy: boolean;
+  expires_at: string | null;
+  hidden_from: string[];
+  can_manage: boolean;
+  mine: boolean;
+};
+
 export type RosterMember = { member_id: string; name: string; role: "owner" | "admin" | "member"; joined_at: string };
 export type Person = { user_id: string; name: string; connected: boolean };
 export type InviteItem = { kind: ShareKind; title: string | null; permission: Permission; allow_copy: boolean };
@@ -98,6 +114,8 @@ export const sharing = {
   myShares: () => rpc<OutgoingShare[]>("my_shares"),
   myGroups: () => rpc<MyGroup[]>("my_groups"),
   roster: (groupId: string) => rpc<RosterMember[]>("group_roster", { p_group: groupId }),
+  // needs 20261231090000_sharing_member_access.sql
+  groupShares: (groupId: string) => rpc<GroupShare[]>("group_shares", { p_group: groupId }),
   people: () => rpc<Person[]>("sharing_people"),
   myInvitations: () => rpc<MyInvitation[]>("my_invitations"),
   invitationsForMe: () => rpc<InvitationForMe[]>("invitations_for_me"),
