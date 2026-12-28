@@ -1,32 +1,15 @@
 // Password policy and generator, shared by the browser and the server.
 
-export const MIN_PASSWORD_LENGTH = 12;
-
-const COMMON = new Set([
-  "password", "password1", "password12", "password123", "password1234", "qwerty", "qwertyuiop",
-  "qwerty123", "123456789012", "1234567890", "111111111111", "000000000000", "iloveyou",
-  "letmein", "welcome", "welcome123", "admin", "admin123", "administrator", "abc123456789",
-  "changeme", "passw0rd", "p@ssw0rd", "p@ssword", "football", "baseball", "dragon", "monkey",
-  "sunshine", "princess", "trustno1", "convi", "convi123", "lebanon", "beirut",
-]);
+// Supabase Auth refuses anything shorter than 6 characters, so that is the only rule.
+export const MIN_PASSWORD_LENGTH = 6;
 
 // Returns an error message, or null when the password is acceptable.
+// The email argument is kept so callers don't need to change.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function checkPassword(pw: string, email = ""): string | null {
-  if (pw.length < MIN_PASSWORD_LENGTH) {
-    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
-  if (pw.length > 72) return "Use at most 72 characters.";
-  const lower = pw.toLowerCase();
-  const local = email.split("@")[0]?.toLowerCase() ?? "";
-  if (COMMON.has(lower) || COMMON.has(lower.replace(/[^a-z]/g, ""))) {
-    return "That password is too common.";
-  }
-  if (local.length >= 3 && lower.includes(local)) return "Don't include your email name in the password.";
-  if (/^(.)\1+$/.test(pw)) return "Don't repeat one character.";
-  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(pw)).length;
-  if (classes < 2 && pw.length < 20) {
-    return "Mix letters with numbers or symbols, or use a longer passphrase (20+ characters).";
-  }
+  if (pw.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+  // bcrypt (used by Supabase) ignores everything after 72 bytes
+  if (new TextEncoder().encode(pw).length > 72) return "Use at most 72 characters.";
   return null;
 }
 
@@ -46,6 +29,5 @@ export function generatePassword(length = 16): string {
       }
     }
   }
-  const pw = out.join("");
-  return checkPassword(pw) ? generatePassword(length) : pw;
+  return out.join("");
 }

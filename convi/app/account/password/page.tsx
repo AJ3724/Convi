@@ -68,7 +68,7 @@ export default function ChangePasswordPage() {
             onChange={setNext}
             autoComplete="new-password"
             error={touched || next.length >= MIN_PASSWORD_LENGTH ? policyErr : null}
-            hint={`At least ${MIN_PASSWORD_LENGTH} characters, mixing letters with numbers or symbols. A long passphrase works too.`}
+            hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
           />
           <PasswordField
             label="Repeat new password"
