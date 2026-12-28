@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { hardNavigate } from "@/lib/session";
+import { safeNext } from "@/lib/sharing/kinds";
 import { TextField } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { ErrorText } from "@/components/ui/Display";
@@ -60,7 +61,8 @@ export default function LoginPage() {
     }
 
     // full load: the proxy checks disabled / must-change and nothing from a previous account stays in memory
-    hardNavigate("/dashboard");
+    // back to the invitation that sent us here, if any (only /invite/<token> is accepted)
+    hardNavigate(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
   }
 
   return (

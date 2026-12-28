@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { ACCESS_COOKIE, ACCESS_TTL_MS, readAccess, signAccess } from "@/lib/auth/accessCookie";
 import { isMissingRelation } from "@/lib/auth/roles";
+import { INVITE_PATH_RE, safeNext } from "@/lib/sharing/kinds";
 
 // Pages a user who must change their password can still open
 const PASSWORD_FREE = ["/account/password", "/api/account/password", "/login"];
@@ -44,10 +45,15 @@ export async function updateSession(request: NextRequest) {
     return withCookies(NextResponse.redirect(url));
   };
 
+  // an invitation link survives the login (and a forced password change); only that exact
+  // path shape is ever used as a destination, so this can't become an open redirect
+  const next = INVITE_PATH_RE.test(path) ? path : safeNext(request.nextUrl.searchParams.get("next"));
+  const withNext = next ? `?next=${encodeURIComponent(next)}` : "";
+
   if (!uid) {
     if (path.startsWith("/login")) return response;
     if (isApi) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-    return redirectTo("/login");
+    return redirectTo("/login", withNext);
   }
 
   // Is this account allowed in? Cached in a signed cookie for 60 seconds.
@@ -94,7 +100,7 @@ export async function updateSession(request: NextRequest) {
         NextResponse.json({ error: "Change your password first." }, { status: 403 })
       );
     }
-    return redirectTo("/account/password");
+    return redirectTo("/account/password", withNext);
   }
 
   if (path.startsWith("/login")) {
@@ -109,7 +115,7 @@ export async function updateSession(request: NextRequest) {
       res.cookies.delete(ACCESS_COOKIE);
       return res;
     }
-    return redirectTo("/dashboard");
+    return redirectTo(next ?? "/dashboard");
   }
 
   return response;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMe } from "@/lib/me";
 import { api } from "@/lib/api";
 import { hardNavigate } from "@/lib/session";
+import { safeNext } from "@/lib/sharing/kinds";
 import { checkPassword, generatePassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 import PageHeader from "@/components/PageHeader";
 import PasswordField from "@/components/PasswordField";
@@ -42,7 +43,7 @@ export default function ChangePasswordPage() {
     setBusy(false);
     if (!r.ok) return setError(r.error);
     toast.success("Password changed.");
-    hardNavigate("/dashboard");
+    hardNavigate(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
   }
 
   async function keep() {
@@ -52,7 +53,7 @@ export default function ChangePasswordPage() {
     setBusy(false);
     if (!r.ok) return setError(r.error);
     toast.success("You'll keep using the password you were given.");
-    hardNavigate("/dashboard");
+    hardNavigate(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
   }
 
   return (
