@@ -1,67 +1,79 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRelation, ROLES_MIGRATION_MSG, type Role } from "@/lib/auth/roles";
 import EnableNotifications from "@/components/EnableNotifications";
+import PageHeader from "@/components/PageHeader";
+import LogoutButton from "@/components/LogoutButton";
+import { RoleBadge } from "@/components/ui/Display";
+import { pageClass } from "@/components/ui/styles";
+
+const tiles = [
+  { href: "/notes", icon: "📖", label: "Notes" },
+  { href: "/contacts", icon: "👤", label: "Contacts" },
+  { href: "/folders", icon: "📁", label: "Folders" },
+  { href: "/emails", icon: "✉️", label: "Emails" },
+  { href: "/locations", icon: "🔥", label: "Hot locations" },
+  { href: "/map", icon: "🗺", label: "Map builder" },
+];
 
 export default async function DashboardPage() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
   if (!user) redirect("/login");
 
-  const { count, error } = await supabase
-    .from("books")
-    .select("*", { count: "exact", head: true });
-
-  async function signOut() {
-    "use server";
-    const supabase = await createClient();
-    await supabase.auth.signOut();
-    redirect("/login");
-  }
+  // own profile through RLS (the role is only used for display here; /admin re-checks it)
+  const { data: profile, error } = await supabase
+    .from("profiles")
+    .select("display_name, role")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const missing = isMissingRelation(error);
+  const name = (profile?.display_name as string | undefined) || user.email?.split("@")[0] || "";
+  const role = (profile?.role as Role | undefined) ?? null;
 
   const bigBtn =
-    "flex min-h-14 items-center justify-center rounded-xl bg-indigo-600 px-3 text-center text-lg font-medium text-white";
+    "flex min-h-16 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 text-center text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <h1 className="text-2xl font-bold sm:text-3xl">Convi</h1>
-      <p className="break-all text-sm sm:text-base">Signed in as {user.email}</p>
-      <p className="text-sm text-gray-500">
-        Database check:{" "}
-        {error ? `Error: ${error.message}` : `OK, ${count} books`}
-      </p>
+    <main className={pageClass}>
+      <PageHeader title="Convi" />
 
-      <div className="grid grid-cols-2 gap-3">
-        <Link href="/notes" className={bigBtn}>
-          📖 Notes
-        </Link>
-        <Link href="/contacts" className={bigBtn}>
-          👤 Contacts
-        </Link>
-        <Link href="/folders" className={bigBtn}>
-          📁 Folders
-        </Link>
-        <Link href="/emails" className={bigBtn}>
-          ✉️ Emails
-        </Link>
-        <Link href="/locations" className={bigBtn}>
-          🔥 Hot locations
-        </Link>
-        <Link href="/map" className={bigBtn}>
-          🗺 Map builder
-        </Link>
-      </div>
+      <section className="flex flex-wrap items-center gap-2" aria-label="Signed in">
+        <p className="min-w-0 text-lg">
+          Hi, <span className="font-semibold">{name}</span>
+        </p>
+        {role && <RoleBadge role={role} />}
+        <p className="w-full break-all text-sm text-muted">{user.email}</p>
+      </section>
+
+      {missing && (
+        <p role="alert" className="rounded-xl border border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          {ROLES_MIGRATION_MSG}
+        </p>
+      )}
+
+      <nav aria-label="Sections" className="grid grid-cols-2 gap-3">
+        {tiles.map((t) => (
+          <Link key={t.href} href={t.href} className={bigBtn}>
+            <span aria-hidden>{t.icon}</span> {t.label}
+          </Link>
+        ))}
+        {role === "super_admin" && (
+          <Link
+            href="/admin"
+            className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-indigo-600 px-3 text-lg font-medium text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950"
+          >
+            <span aria-hidden>🛡</span> Admin
+          </Link>
+        )}
+      </nav>
 
       <EnableNotifications />
 
-      <form action={signOut}>
-        <button className="min-h-11 w-full rounded-lg border border-gray-400 px-4 sm:w-auto">
-          Log out
-        </button>
-      </form>
+      <LogoutButton className="w-full sm:w-auto" />
     </main>
   );
 }

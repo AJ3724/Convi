@@ -3,13 +3,21 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --muted: #4b5563; /* gray-600: 7:1 on white */
+  color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --muted: #a1a1aa; /* zinc-400: 8:1 on the dark background */
   }
+}
+
+/* secondary text with enough contrast in light and dark mode */
+@utility text-muted {
+  color: var(--muted);
 }
 
 html {
@@ -27,4 +35,20 @@ button,
 a {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+/* inputs scrolled into view stay clear of the sticky header and the keyboard */
+input,
+textarea,
+select {
+  scroll-margin-block: 5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
