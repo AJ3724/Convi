@@ -99,13 +99,13 @@ export default function ShareSheet({ target, open, onClose }: { target: ShareTar
     if (lockEmail && !mail) return setError("Enter the email of the account to invite, or untick the lock.");
     if (sensitive && !ackSensitive) return setError("Confirm the warning about other people's details first.");
     setBusy("link");
-    const r = await api<{ path: string }>("/api/sharing/invitations", {
+    const r = await api<{ url: string }>("/api/sharing/invitations", {
       method: "POST",
       body: { type: "direct", email: lockEmail ? mail : "", expiresDays: linkDays, items: [item] },
     });
     setBusy("");
     if (!r.ok) return setError(r.error);
-    setLink(r.data.path);
+    setLink(r.data.url);
     setEmail("");
     refresh();
   }
@@ -283,7 +283,7 @@ export default function ShareSheet({ target, open, onClose }: { target: ShareTar
         )}
       </Sheet>
       <InviteLinkSheet
-        path={link}
+        url={link}
         what={`see "${target.title}"`}
         onClose={() => {
           setLink(null);

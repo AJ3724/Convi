@@ -85,6 +85,17 @@ export function newToken() {
 
 export const hashToken = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 
+// Where invitation links point. A deployment-specific *.vercel.app address is protected by
+// Vercel (visitors get the Vercel login), so links always use the production address:
+// NEXT_PUBLIC_APP_URL if set, else Vercel's production domain, else the current site (local dev).
+export function appOrigin(request: NextRequest) {
+  const set = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (set && /^https?:\/\/[^/]+/.test(set)) return set.replace(/\/+$/, "");
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prod) return `https://${prod.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
+  return request.nextUrl.origin;
+}
+
 export const expiresIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
 
 export function parseDays(v: unknown, allowed: readonly number[], fallback: number | null): number | null | undefined {

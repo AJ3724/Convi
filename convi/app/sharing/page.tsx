@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import GroupSheet from "@/components/sharing/GroupSheet";
+import InviteSheet from "@/components/sharing/InviteSheet";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Badge, EmptyState, ListSkeleton } from "@/components/ui/Display";
@@ -45,6 +46,7 @@ export default function SharingPage() {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [busy, setBusy] = useState("");
+  const [inviting, setInviting] = useState(false);
 
   const q = useCachedQuery<Data>(me.status === "ready" && !me.acting ? "sharing:overview" : null, async () => {
     const [a, b, c, d, e] = await Promise.all([
@@ -169,6 +171,12 @@ export default function SharingPage() {
   return (
     <main className={pageClass}>
       <PageHeader title="👥 Sharing" back="/dashboard" />
+
+      {d && (
+        <Button variant="primary" size="lg" className="w-full" onClick={() => setInviting(true)}>
+          ➕ Share with a person
+        </Button>
+      )}
 
       {q.error && (
         <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
@@ -374,6 +382,8 @@ export default function SharingPage() {
           )}
         </section>
       )}
+
+      {inviting && <InviteSheet open={inviting} onClose={() => setInviting(false)} onDone={reload} />}
 
       {group && (
         <GroupSheet

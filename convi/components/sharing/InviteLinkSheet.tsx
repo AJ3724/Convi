@@ -7,22 +7,21 @@ import { copyText } from "@/lib/places";
 
 // The invitation link, shown once right after it is created (only its hash is stored).
 export default function InviteLinkSheet({
-  path,
+  url,
   what,
   onClose,
 }: {
-  path: string | null; // "/invite/<token>"
+  url: string | null; // full https://<production site>/invite/<token>
   what: string;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const url = path ? `${window.location.origin}${path}` : "";
   const text = `You're invited to ${what} on Convi: ${url}`;
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   return (
     <Sheet
-      open={!!path}
+      open={!!url}
       onClose={onClose}
       dismissable={false}
       title="Invitation link"
@@ -33,11 +32,11 @@ export default function InviteLinkSheet({
         </Button>
       }
     >
-      <p className="select-all break-all rounded-xl bg-gray-100 p-3 font-mono text-sm dark:bg-zinc-800">{url}</p>
+      <p className="select-all break-all rounded-xl bg-gray-100 p-3 font-mono text-sm dark:bg-zinc-800">{url ?? ""}</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Button
           onClick={async () => {
-            setCopied(await copyText(url));
+            if (url) setCopied(await copyText(url));
           }}
         >
           {copied ? "Copied ✓" : "📋 Copy link"}
@@ -46,7 +45,7 @@ export default function InviteLinkSheet({
           💬 WhatsApp
         </ButtonLink>
         {canShare && (
-          <Button onClick={() => navigator.share({ title: "Convi invitation", text, url }).catch(() => undefined)}>
+          <Button onClick={() => navigator.share({ title: "Convi invitation", text, url: url ?? undefined }).catch(() => undefined)}>
             📤 Share…
           </Button>
         )}

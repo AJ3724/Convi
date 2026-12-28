@@ -1,6 +1,6 @@
 -- =====================================================================
 -- RLS checks for groups and sharing.
--- Run in the Supabase SQL editor AFTER the migrations. Everything happens
+-- Run in the Supabase SQL editor AFTER the migrations (including 20261231090000_sharing_member_access.sql). Everything happens
 -- inside one transaction that is rolled back at the end: it creates four
 -- throwaway accounts (@example.invalid), checks what each can see and do,
 -- and leaves nothing behind. Every check prints "ok ..."; the first failure
@@ -289,6 +289,32 @@ select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
 select pg_temp.expect('C (not a member) sees no hot locations', (select count(*) from public.hot_locations), 0);
 select pg_temp.expect('C cannot list the group''s members',
   (select count(*) from public.group_roster(current_setting('test.team')::uuid)), 0);
+
+-- ---------- 5b. The group owner hides one share from one member ----------
+select pg_temp.as_admin();
+select set_config('test.dhot', (select id::text from public.share_grants
+  where owner_id = 'd0000000-0000-4000-8000-000000000004' and kind = 'hot_locations' and revoked_at is null), true);
+select pg_temp.code('A plain member cannot hide someone else''s share', public.sharing_set_member_access(
+  'b0000000-0000-4000-8000-000000000002', current_setting('test.dhot')::uuid, 'a0000000-0000-4000-8000-000000000001', true), 'forbidden');
+select pg_temp.ok('The group owner hides D''s hot locations from B', public.sharing_set_member_access(
+  'a0000000-0000-4000-8000-000000000001', current_setting('test.dhot')::uuid, 'b0000000-0000-4000-8000-000000000002', true));
+select pg_temp.code('The sharer cannot be hidden from their own share', public.sharing_set_member_access(
+  'a0000000-0000-4000-8000-000000000001', current_setting('test.dhot')::uuid, 'd0000000-0000-4000-8000-000000000004', true), 'same_user');
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+select pg_temp.expect('Hidden: B no longer sees D''s hot location', (select count(*) from public.hot_locations), 0);
+select pg_temp.expect('B still sees A''s contacts through the group', (select count(*) from public.contacts), 1);
+select pg_temp.as_user('a0000000-0000-4000-8000-000000000001');
+select pg_temp.expect('A (not hidden) still sees D''s hot location', (select count(*) from public.hot_locations), 2);
+select pg_temp.expect('A sees the group''s 2 shares and who they are hidden from',
+  (select count(*) from public.group_shares(current_setting('test.team')::uuid)), 2);
+select pg_temp.as_user('c0000000-0000-4000-8000-000000000003');
+select pg_temp.expect('C (not a member) sees none of the group''s shares',
+  (select count(*) from public.group_shares(current_setting('test.team')::uuid)), 0);
+select pg_temp.as_admin();
+select pg_temp.ok('The owner shows it to B again', public.sharing_set_member_access(
+  'a0000000-0000-4000-8000-000000000001', current_setting('test.dhot')::uuid, 'b0000000-0000-4000-8000-000000000002', false));
+select pg_temp.as_user('b0000000-0000-4000-8000-000000000002');
+select pg_temp.expect('Shown again: B sees D''s hot location', (select count(*) from public.hot_locations), 1);
 
 -- ---------- 6. Leaving and removal ----------
 select pg_temp.as_admin();
