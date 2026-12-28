@@ -23,6 +23,8 @@ const LABEL: Record<string, { text: string; tone: "indigo" | "gray" | "green" | 
   "act_as.end": { text: "Closed account", tone: "gray" },
   "self.password_change": { text: "Changed own password", tone: "gray" },
   "self.export": { text: "Downloaded own data", tone: "gray" },
+  "cadaster.rename": { text: "Renamed cadaster", tone: "amber" },
+  "cadaster.delete": { text: "Deleted cadaster", tone: "red" },
 };
 
 function summary(e: AuditEntry) {
@@ -39,6 +41,11 @@ function summary(e: AuditEntry) {
   if (d.inserted && typeof d.inserted === "object") {
     const n = Object.values(d.inserted as Record<string, number>).reduce((a, b) => a + b, 0);
     parts.push(`${n} rows added`);
+  }
+  if (e.action.startsWith("cadaster.") && typeof d.district === "string") {
+    if (typeof d.from === "string") parts.push(`${d.district}: ${d.from} → ${String(d.to)}`);
+    else parts.push(`${d.district}: ${String(d.name)}`);
+    if (typeof d.places === "number") parts.push(`${d.places} places updated`);
   }
   return parts.join(" · ");
 }
