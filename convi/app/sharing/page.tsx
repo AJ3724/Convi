@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import GroupSheet from "@/components/sharing/GroupSheet";
 import InviteSheet from "@/components/sharing/InviteSheet";
 import AccessSettings from "@/components/sharing/AccessSettings";
 import SharedWithMe from "@/components/sharing/SharedWithMe";
+import SendReview, { snrCounts, useSnrOverview } from "@/components/snr/SendReview";
+import ShareWizard from "@/components/sharing/ShareWizard";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Badge, EmptyState, ListSkeleton } from "@/components/ui/Display";
@@ -17,8 +19,10 @@ import { useMe } from "@/lib/me";
 import { clearQueryCache, useCachedQuery } from "@/lib/useCachedQuery";
 import { isMigrationMsg, sharing, type InvitationForMe, type MyInvitation, type Overview } from "@/lib/sharing/client";
 import { sectionList } from "@/lib/sharing/kinds";
+import { clearSnrCache } from "@/lib/snr/client";
 
-type Tab = "with-me" | "settings" | "groups";
+type Tab = "with-me" | "received" | "sent" | "linked" | "settings" | "groups";
+const TABS: Tab[] = ["with-me", "received", "sent", "linked", "settings", "groups"];
 type Data = { overview: Overview; invitations: MyInvitation[]; forMe: InvitationForMe[] };
 
 const ROLE_TONE = { owner: "indigo", admin: "amber", member: "gray" } as const;
@@ -32,6 +36,19 @@ export default function SharingPage() {
   const [groupName, setGroupName] = useState("");
   const [busy, setBusy] = useState("");
   const [inviting, setInviting] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
+
+  // ?tab=received (from a notification or a link) opens that tab; older links say ?tab=send
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("tab");
+    const t = (raw === "send" ? "received" : raw) as Tab | null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (t && TABS.includes(t)) setTab(t);
+  }, []);
+
+  // copies: received, sent and linked (one cached request; empty before the migration)
+  const so = useSnrOverview(me.status === "ready" && !me.acting);
+  const counts = snrCounts(so.data);
 
   const q = useCachedQuery<Data>(me.status === "ready" && !me.acting ? "sharing:overview" : null, async () => {
     const [a, b, c] = await Promise.all([sharing.overview(), sharing.myInvitations(), sharing.invitationsForMe()]);
@@ -48,9 +65,13 @@ export default function SharingPage() {
   const d = q.data;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "with-me", label: "Shared with me" },
+    { id: "received", label: "Received", count: counts.received },
+    { id: "sent", label: "Sent", count: counts.sent },
+    { id: "linked", label: "Linked", count: counts.linked },
     { id: "settings", label: "My access settings", count: d?.overview.requests_in.length },
     { id: "groups", label: "Groups", count: d?.overview.groups.length },
   ];
+  const isCopies = tab === "received" || tab === "sent" || tab === "linked";
 
   async function respond(i: InvitationForMe, accept: boolean) {
     if (!accept) {
@@ -103,9 +124,14 @@ export default function SharingPage() {
       <PageHeader title="👥 Sharing" back="/dashboard" />
 
       {d && (
-        <Button variant="primary" size="lg" className="w-full" onClick={() => setInviting(true)}>
-          ➕ Invite a person
-        </Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button variant="primary" size="lg" className="w-full" onClick={() => setWizardOpen(true)}>
+            📤 Share with a person
+          </Button>
+          <Button size="lg" className="w-full" onClick={() => setInviting(true)}>
+            ➕ Invite a person
+          </Button>
+        </div>
       )}
 
       {q.error && (
@@ -145,7 +171,7 @@ export default function SharingPage() {
         </section>
       )}
 
-      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800 sm:grid-cols-6">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -165,7 +191,13 @@ export default function SharingPage() {
         ))}
       </div>
 
-      {q.loading && <ListSkeleton rows={3} className="h-16" />}
+      {q.loading && !isCopies && <ListSkeleton rows={3} className="h-16" />}
+
+      {isCopies && (
+        <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+          <SendReview view={tab} />
+        </section>
+      )}
 
       {d && tab === "with-me" && (
         <section id="panel-with-me" role="tabpanel" aria-labelledby="tab-with-me">
@@ -176,6 +208,10 @@ export default function SharingPage() {
       {d && tab === "settings" && (
         <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
           <AccessSettings overview={d.overview} invitations={d.invitations} onChanged={reload} />
+          <div className="mt-6 space-y-2">
+            <h2 className="text-lg font-semibold">Copies sent to me</h2>
+            <SendReview view="settings" />
+          </div>
         </section>
       )}
 
@@ -223,6 +259,20 @@ export default function SharingPage() {
       )}
 
       {inviting && <InviteSheet open={inviting} onClose={() => setInviting(false)} onDone={reload} />}
+
+      {wizardOpen && d && (
+        <ShareWizard
+          open
+          onClose={() => setWizardOpen(false)}
+          overview={d.overview}
+          onChanged={() => {
+            reload();
+            clearSnrCache();
+            so.reload();
+          }}
+          onOpenAccess={() => setTab("settings")}
+        />
+      )}
 
       {group && (
         <GroupSheet group={group} invitations={d?.invitations ?? []} onClose={() => setOpenGroup(null)} onChanged={reload} />

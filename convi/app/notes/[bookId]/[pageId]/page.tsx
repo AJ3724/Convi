@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import SnrItemBar from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { useOwnerId } from "@/lib/me";
 import { useReadOnly } from "@/lib/viewing";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -85,6 +87,7 @@ export default function EditorPage() {
   const pageTitle = q.data?.title ?? "";
   const bubbles = q.data?.bubbles ?? [];
   const load = q.reload;
+  const snrStates = useItemStates("page");
   const types: BubbleType[] = ["text", "link", "task", "reminder"];
   const setBubbles = (f: (l: Bubble[]) => Bubble[]) => q.mutate((d) => ({ ...d, bubbles: f(d.bubbles) }));
 
@@ -235,6 +238,10 @@ export default function EditorPage() {
         />
 
         <ErrorText>{q.error || error}</ErrorText>
+
+        {!readOnly && q.data && (
+          <SnrItemBar kind="page" id={pageId} title={pageTitle || "Untitled"} states={snrStates} onItemChanged={load} />
+        )}
 
         {q.loading && <ListSkeleton rows={3} className="h-16" />}
 

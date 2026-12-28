@@ -14,6 +14,8 @@ import { cardClass, pageClass } from "@/components/ui/styles";
 import CopyButton from "@/components/sharing/CopyButton";
 import { useReadOnly, useScopedRouter } from "@/lib/viewing";
 import { useHashTarget } from "@/lib/useHashTarget";
+import SnrItemBar, { SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useDraftId, useOwnerId } from "@/lib/me";
 import {
@@ -51,6 +53,9 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const snrStates = useItemStates("place");
+  // the folder itself (or the single-locations list) as one item: send a copy, links, history
+  const folderStates = useItemStates("folder");
 
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
@@ -152,6 +157,18 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
         </p>
       )}
 
+      {canWrite && title && (
+        <SnrItemBar
+          kind="folder"
+          id={folderId ?? undefined}
+          scope={folderId ? undefined : "single"}
+          title={title}
+          meta={`${places.length} place${places.length === 1 ? "" : "s"}`}
+          states={folderStates}
+          onItemChanged={load}
+        />
+      )}
+
       <div className="flex gap-2">
         <TextField
           label="Search places"
@@ -162,6 +179,9 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {canWrite && (
+          <SendManyButton states={snrStates} choices={places.map((p) => ({ kind: "place" as const, id: p.id, title: p.name }))} />
+        )}
         {canWrite && (
           <Button
             variant={showForm ? "secondary" : "primary"}
@@ -208,6 +228,8 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
             onDelete={canWrite ? () => removePlace(p) : undefined}
             highlight={highlightId === p.id}
             folders={readOnly ? undefined : folders}
+            snr={canWrite ? snrStates : undefined}
+            onItemChanged={pq.reload}
           />
         ))}
       </ul>

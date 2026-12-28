@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOwnerId } from "@/lib/me";
 import { copyText as copyToClipboard, normalizePhone } from "@/lib/places";
+import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
+import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
 import { useReadOnly } from "@/lib/viewing";
@@ -77,6 +80,8 @@ export default function EmailsPage() {
   });
   const people = pq.data ?? [];
   const load = pq.reload;
+  const snrStates = useItemStates("email_person");
+  const highlight = useHashTarget(!pq.loading, people.map((p) => p.id), (id) => setOpenId(id), "person");
 
   function toggleOpen(id: string) {
     setOpenId(openId === id ? null : id);
@@ -261,6 +266,12 @@ export default function EmailsPage() {
           onChange={(e) => setSearch(e.target.value)}
         />
         {!readOnly && (
+          <SendManyButton
+            states={snrStates}
+            choices={[...people].sort((a, b) => collator.compare(a.name, b.name)).map((p) => ({ kind: "email_person" as const, id: p.id, title: p.name }))}
+          />
+        )}
+        {!readOnly && (
           <Button
             variant={showForm ? "secondary" : "primary"}
             className="shrink-0"
@@ -367,7 +378,10 @@ export default function EmailsPage() {
           return (
             <li
               key={p.id}
-              className="overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700"
+              id={`person-${p.id}`}
+              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-gray-300 transition-shadow dark:border-gray-700 ${
+                highlight === p.id ? "ring-2 ring-indigo-500" : ""
+              }`}
             >
               {/* Collapsed view */}
               <button
@@ -394,6 +408,7 @@ export default function EmailsPage() {
                       +{addrs.length - 2} more
                     </span>
                   )}
+                  <LinkMarker states={snrStates} id={p.id} />
                 </span>
                 <span
                   className={`shrink-0 text-muted transition-transform ${
@@ -565,6 +580,9 @@ export default function EmailsPage() {
                         Delete
                       </Button>
                     </div>
+                  )}
+                  {!editing && !readOnly && (
+                    <SnrItemBar kind="email_person" id={p.id} title={p.name} states={snrStates} onItemChanged={load} />
                   )}
                 </div>
               )}

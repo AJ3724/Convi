@@ -35,8 +35,13 @@ export default async function DashboardPage() {
   const role = (profile?.role as Role | undefined) ?? null;
 
   // invitations addressed to me + access requests to answer (0 when the sharing migration isn't applied yet)
-  const { data: pendingCount } = await supabase.rpc("sharing_badge_count");
-  const pending = typeof pendingCount === "number" ? pendingCount : 0;
+  // plus Send & review: copies and changes waiting, answers not seen yet (0 before that migration)
+  const [{ data: pendingCount }, { data: snrCount }] = await Promise.all([
+    supabase.rpc("sharing_badge_count"),
+    supabase.rpc("snr_badge"),
+  ]);
+  const pending =
+    (typeof pendingCount === "number" ? pendingCount : 0) + (typeof snrCount === "number" ? snrCount : 0);
 
   const bigBtn =
     "flex min-h-16 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 text-center text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";

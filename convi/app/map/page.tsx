@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useDraftId, useOwnerId } from "@/lib/me";
+import SnrItemBar, { LinkMarker } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { useViewing } from "@/lib/viewing";
 import PageHeader from "@/components/PageHeader";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -152,6 +154,7 @@ export default function MapBuilderPage() {
   const owner = useOwnerId();
   // the draft is kept per account (and per acted-as account); a viewer's map is their own draft
   const draftId = useDraftId();
+  const snrStates = useItemStates("saved_map");
   const [loadingItems, setLoadingItems] = useState(true);
 
   const [items, setItems] = useState<Item[]>([]);
@@ -826,7 +829,7 @@ export default function MapBuilderPage() {
           {maps.map((m) => (
             <li
               key={m.id}
-              className="flex items-center gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
             >
               <div className="min-w-0 flex-1">
                 <p className="break-words font-medium">
@@ -836,6 +839,7 @@ export default function MapBuilderPage() {
                 <p className="text-xs text-muted">
                   {m.stops?.length ?? 0} stops · {new Date(m.updated_at).toLocaleString()}
                 </p>
+                <LinkMarker states={snrStates} id={m.id} />
               </div>
               <button className={btn} onClick={() => openMap(m)}>Open</button>
               {!readOnly && (
@@ -850,6 +854,14 @@ export default function MapBuilderPage() {
                   >
                     🗑
                   </button>
+                  <SnrItemBar
+                    kind="saved_map"
+                    id={m.id}
+                    title={m.name}
+                    states={snrStates}
+                    className="w-full"
+                    onItemChanged={loadMaps}
+                  />
                 </>
               )}
             </li>

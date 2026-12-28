@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useOwnerId } from "@/lib/me";
 import { normalizePhone } from "@/lib/places";
+import SnrItemBar, { SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
+import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
 import { useReadOnly } from "@/lib/viewing";
@@ -66,6 +69,8 @@ export default function ContactsPage() {
   });
   const contacts = cq.data ?? [];
   const load = cq.reload;
+  const snrStates = useItemStates("contact");
+  const highlight = useHashTarget(!cq.loading, contacts.map((c) => c.id), () => {}, "contact");
 
   async function addContact(e: React.FormEvent) {
     e.preventDefault();
@@ -161,6 +166,9 @@ export default function ContactsPage() {
           onChange={(e) => setSearch(e.target.value)}
         />
         {!readOnly && (
+          <SendManyButton states={snrStates} choices={contacts.map((c) => ({ kind: "contact" as const, id: c.id, title: c.name }))} />
+        )}
+        {!readOnly && (
           <Button
             variant={showForm ? "secondary" : "primary"}
             className="shrink-0"
@@ -209,7 +217,11 @@ export default function ContactsPage() {
 
       <ul className="space-y-3">
         {shown.map((c) => (
-          <li key={c.id} className={`${cardClass} space-y-3 p-4`}>
+          <li
+            key={c.id}
+            id={`contact-${c.id}`}
+            className={`${cardClass} scroll-mt-4 space-y-3 p-4 ${highlight === c.id ? "ring-2 ring-indigo-500" : ""}`}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-words font-semibold">{c.name}</p>
@@ -248,6 +260,7 @@ export default function ContactsPage() {
                 </Button>
               )}
             </div>
+            {!readOnly && <SnrItemBar kind="contact" id={c.id} title={c.name} states={snrStates} onItemChanged={load} />}
           </li>
         ))}
       </ul>

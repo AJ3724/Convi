@@ -9,6 +9,8 @@ import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
+import { useItemStates } from "@/lib/snr/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -54,6 +56,8 @@ export default function BookPage() {
     };
   });
   const pages = q.data?.pages ?? [];
+  const snrStates = useItemStates("page");
+  const bookStates = useItemStates("book");
 
   async function addPage(e: React.FormEvent) {
     e.preventDefault();
@@ -104,6 +108,16 @@ export default function BookPage() {
     <main className={pageClass}>
       <PageHeader title={q.data ? `📖 ${q.data.title}` : "…"} back="/notes" />
       {readOnly && q.data?.title && <CopyButton kind="book" refId={bookId} />}
+      {canWrite && q.data?.title && (
+        <SnrItemBar
+          kind="book"
+          id={bookId}
+          title={q.data.title}
+          meta={`${pages.length} page${pages.length === 1 ? "" : "s"}`}
+          states={bookStates}
+          onItemChanged={q.reload}
+        />
+      )}
 
       {canWrite && (
         <form onSubmit={addPage} className="flex items-end gap-2">
@@ -132,12 +146,19 @@ export default function BookPage() {
           </EmptyState>
         )
       ) : (
+        <>
+        {canWrite && (
+          <div className="flex justify-end">
+            <SendManyButton states={snrStates} choices={pages.map((p) => ({ kind: "page" as const, id: p.id, title: p.title }))} />
+          </div>
+        )}
         <ul className="space-y-3">
           {pages.map((p) => (
             <li key={p.id} className={`${cardClass} flex items-center gap-2 p-3 pl-4`}>
               <Link href={`/notes/${bookId}/${p.id}`} className="min-h-11 min-w-0 flex-1">
                 <p className="truncate font-semibold">📄 {p.title}</p>
                 <p className="text-xs text-muted">Updated {new Date(p.updated_at).toLocaleString()}</p>
+                <LinkMarker states={snrStates} id={p.id} />
               </Link>
               {canWrite && (
                 <Button variant="danger" onClick={() => removePage(p)} aria-label={`Delete page ${p.title}`}>
@@ -147,6 +168,7 @@ export default function BookPage() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </main>
   );
