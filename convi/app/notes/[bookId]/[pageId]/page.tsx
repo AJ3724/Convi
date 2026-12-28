@@ -67,6 +67,7 @@ export default function EditorPage() {
   }, [supabase, pageId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
     load();
   }, [load]);
 

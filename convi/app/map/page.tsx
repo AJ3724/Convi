@@ -236,6 +236,7 @@ export default function MapBuilderPage() {
   }, [supabase]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
     load();
     loadMaps();
   }, [load, loadMaps]);
@@ -249,6 +250,7 @@ export default function MapBuilderPage() {
         const d = JSON.parse(raw) as Draft;
         if (Array.isArray(d.stops) && d.stops.length > 0) {
           const o = cleanOrigin(d.origin);
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- restoring the saved draft from localStorage after mount (avoids a hydration mismatch)
           setStops(d.stops);
           setLabels(d.labels ?? {});
           setMode(d.mode === "origin" && !o ? "off" : d.mode ?? "off");

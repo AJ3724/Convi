@@ -40,6 +40,7 @@ export default function BookPage() {
   }, [supabase, bookId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
     load();
   }, [load]);
 
