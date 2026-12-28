@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { setVapidDetails, sendNotification } from "web-push";
+import { pushReady, pushToDevices, subscriptionsOf } from "@/lib/push";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,11 +28,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  setVapidDetails(
-    process.env.VAPID_SUBJECT!,
-    process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-    process.env.VAPID_PRIVATE_KEY!
-  );
+  if (!pushReady()) {
+    return NextResponse.json({ error: "VAPID keys not set" }, { status: 500 });
+  }
 
   const admin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -67,17 +65,8 @@ export async function GET(request: NextRequest) {
 
   // All devices of everyone due, in one query
   const userIds = [...new Set(due.map((r) => r.user_id))];
-  const subsByUser = new Map<string, { id: string; endpoint: string; p256dh: string; auth: string }[]>();
-  if (userIds.length) {
-    const { data: allSubs, error: sErr } = await admin
-      .from("push_subscriptions")
-      .select("id, user_id, endpoint, p256dh, auth")
-      .in("user_id", userIds);
-    if (sErr) return NextResponse.json({ error: sErr.message }, { status: 500 });
-    for (const s of (allSubs ?? []) as { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }[]) {
-      subsByUser.set(s.user_id, [...(subsByUser.get(s.user_id) ?? []), s]);
-    }
-  }
+  const { byUser: subsByUser, error: sErr } = await subscriptionsOf(admin, userIds);
+  if (sErr) return NextResponse.json({ error: sErr }, { status: 500 });
 
   for (const r of due) {
     const bubble = first(r.bubbles);
@@ -95,29 +84,11 @@ export async function GET(request: NextRequest) {
     const page = first(bubble?.pages ?? null);
     const url =
       bubble && page ? `/notes/${page.book_id}/${bubble.page_id}` : "/dashboard";
-    const payload = JSON.stringify({
+    const delivered = await pushToDevices(admin, subs, {
       title: "🔔 Reminder",
       body: bubble?.content ?? "You have a reminder",
       url,
     });
-
-    let delivered = 0;
-    await Promise.all(
-      subs.map(async (s) => {
-        try {
-          await sendNotification(
-            { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-            payload
-          );
-          delivered++;
-        } catch (e) {
-          const code = (e as { statusCode?: number }).statusCode;
-          if (code === 404 || code === 410) {
-            await admin.from("push_subscriptions").delete().eq("id", s.id);
-          }
-        }
-      })
-    );
 
     if (delivered > 0) {
       await admin

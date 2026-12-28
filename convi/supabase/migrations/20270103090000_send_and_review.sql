@@ -316,6 +316,20 @@ begin
 end;
 $$;
 
+-- Where an item lives in the app: its folder (places) or book (pages)
+create or replace function public.snr_parent(p_kind text, p_item uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case p_kind
+    when 'place' then (select x.folder_id from public.places x where x.id = p_item)
+    when 'page' then (select x.book_id from public.pages x where x.id = p_item)
+  end;
+$$;
+
 create or replace function public.snr_hash(p jsonb)
 returns text
 language sql
@@ -1085,6 +1099,7 @@ begin
   perform public.sharing_log(p_actor, 'snr.accept', t.sender_id, p_actor, null, null, null,
                              jsonb_build_object('kind', t.kind, 'transfer', t.id, 'linked', lid is not null));
   return jsonb_build_object('ok', true, 'accepted', true, 'item_id', new_id, 'kind', t.kind, 'linked', lid is not null,
+                            'parent_id', public.snr_parent(t.kind, new_id),
                             'cadaster', case when t.kind = 'place' then t.snapshot -> 'fields' ->> 'cadaster' end,
                             'district', case when t.kind = 'place' then t.snapshot -> 'fields' ->> 'district' end);
 end;
@@ -1195,7 +1210,7 @@ begin
     'note', p.note, 'decision_note', p.decision_note, 'applied', to_jsonb(p.applied),
     'created_at', p.created_at, 'expires_at', p.expires_at, 'decided_at', p.decided_at,
     'base', p.base, 'proposed', p.proposed,
-    'item_id', item, 'current', v_cur,
+    'item_id', item, 'parent_id', public.snr_parent(l.kind, item), 'current', v_cur,
     'current_hash', case when v_local is not null then public.snr_hash(v_local) end,
     'conflict', v_cur is not null and public.snr_hash(v_cur) <> p.base_hash,
     'paused', not public.sharing_active_user(p.from_user)
@@ -1507,6 +1522,7 @@ begin
         'from_name', public.sharing_name(p.from_user), 'note', p.note,
         'created_at', p.created_at, 'expires_at', p.expires_at,
         'my_item_id', case when l.a_user = me then l.a_item else l.b_item end,
+        'my_parent_id', public.snr_parent(l.kind, case when l.a_user = me then l.a_item else l.b_item end),
         'muted', exists (select 1 from public.snr_blocks b where b.owner_id = me and b.other_id = p.from_user))
         order by p.created_at desc)
       from public.snr_proposals p
@@ -1565,7 +1581,8 @@ begin
     v_local := public.snr_local(l.kind, item, me);
     continue when v_local is null;
     v_out := v_out || jsonb_build_array(jsonb_build_object(
-      'link_id', l.id, 'kind', l.kind, 'item_id', item, 'title', public.snr_title(v_local),
+      'link_id', l.id, 'kind', l.kind, 'item_id', item, 'parent_id', public.snr_parent(l.kind, item),
+      'title', public.snr_title(v_local),
       'peer_id', case when side = 'a' then l.b_user else l.a_user end,
       'peer_name', public.sharing_name(case when side = 'a' then l.b_user else l.a_user end),
       'peer_active', public.sharing_active_user(case when side = 'a' then l.b_user else l.a_user end),
@@ -1596,6 +1613,7 @@ as $$
     'status', case when t.status = 'pending' and t.expires_at <= now() then 'expired' else t.status end,
     'created_at', t.created_at, 'expires_at', t.expires_at,
     'new_item_id', case when t.recipient_id = public.sharing_caller() then t.new_item_id end,
+    'new_parent_id', case when t.recipient_id = public.sharing_caller() then public.snr_parent(t.kind, t.new_item_id) end,
     'paused', not (public.sharing_active_user(t.sender_id) and public.sharing_active_user(t.recipient_id)))
   from public.snr_transfers t
   where t.id = p_id and public.sharing_caller() in (t.sender_id, t.recipient_id);
@@ -1706,6 +1724,7 @@ begin
   foreach f in array array[
     'public.snr_root_table(text)',
     'public.snr_local(text, uuid, uuid)',
+    'public.snr_parent(text, uuid)',
     'public.snr_hash(jsonb)',
     'public.snr_title(jsonb)',
     'public.snr_canon(jsonb)',
