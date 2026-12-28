@@ -22,10 +22,14 @@ export default function LoginPage() {
   const [now, setNow] = useState(0);
 
   useEffect(() => {
-    const reason = new URLSearchParams(window.location.search).get("reason");
-    if (reason === "disabled") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("reason") === "disabled") {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once after mount
       setNotice("This account has been disabled. Contact the administrator.");
+    } else if (safeNext(params.get("next"))) {
+      setNotice(
+        "Sign in to see your invitation. No account yet? Accounts are created by the administrator only: ask the person who invited you."
+      );
     }
   }, []);
 

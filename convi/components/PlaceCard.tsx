@@ -25,7 +25,7 @@ type Props = {
   place: PlaceWithFolder;
   open: boolean;
   onToggle: () => void;
-  onSave: (v: PlaceFormValues) => Promise<string | null>;
+  onSave?: (v: PlaceFormValues) => Promise<string | null>; // omitted: read only (shared with me)
   onDelete?: () => void;
   highlight?: boolean;
   showCadaster?: boolean; // district pages already group by cadaster
@@ -57,6 +57,7 @@ export default function PlaceCard({
   }
 
   async function save(v: PlaceFormValues) {
+    if (!onSave) return null;
     const err = await onSave(v);
     if (!err) setEditing(false);
     return err;
@@ -157,9 +158,11 @@ export default function PlaceCard({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button className={btn} onClick={() => setEditing(true)}>
-                  ✏️ Edit
-                </button>
+                {onSave && (
+                  <button className={btn} onClick={() => setEditing(true)}>
+                    ✏️ Edit
+                  </button>
+                )}
                 {showFolder && (
                   <Link href={placeHref(p)} className={btn}>
                     {folder ? "📁 Open folder" : "📍 Open single locations"}

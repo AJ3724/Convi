@@ -6,6 +6,7 @@ import { useOwnerId } from "@/lib/me";
 import { copyText } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import ShareButton from "@/components/sharing/ShareButton";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -170,7 +171,11 @@ export default function LocationsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="🔥 Hot locations" back="/dashboard" />
+      <PageHeader
+        title="🔥 Hot locations"
+        back="/dashboard"
+        actions={<ShareButton target={{ kind: "hot_locations", title: "Hot locations" }} />}
+      />
 
       {/* Capture */}
       {!pos ? (

@@ -12,6 +12,10 @@ import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cardClass, pageClass } from "@/components/ui/styles";
+import ShareButton from "@/components/sharing/ShareButton";
+import SharedBanner from "@/components/sharing/SharedBanner";
+import type { Access } from "@/lib/sharing/client";
+import type { ShareTarget } from "@/lib/sharing/kinds";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { dataOwnerId, useMe, useOwnerId } from "@/lib/me";
@@ -33,10 +37,15 @@ type Props = {
   title: string;
   icon: string;
   backHref: string;
+  // null or "owner": my own folder. "view"/"edit": a folder someone shared with me.
+  access?: Access | null;
+  share?: ShareTarget; // what the Share button shares (owner only)
 };
 
 // The list of places in one folder, or of the single locations: search, add, edit, delete, draw map.
-export default function PlaceCollection({ folderId, title, icon, backHref }: Props) {
+export default function PlaceCollection({ folderId, title, icon, backHref, access = null, share }: Props) {
+  const shared = access && access.access !== "owner" ? access : null;
+  const canWrite = !shared || shared.access === "edit";
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
@@ -78,7 +87,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
     (id) => {
       setSearch("");
       setOpenId(id);
-    }
+    },
   );
 
   async function addPlace(v: PlaceFormValues): Promise<string | null> {
@@ -104,7 +113,11 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   }
 
   async function removePlace(p: Place) {
-    const ok = await dialogs.confirm({ title: `Delete "${p.name}"?`, confirmLabel: "Delete", danger: true });
+    const ok = await dialogs.confirm({
+      title: `Delete "${p.name}"?`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
     if (!ok) return;
     const { error } = await supabase.from("places").delete().eq("id", p.id);
     if (error) return toast.error(dbError(error.message));
@@ -124,7 +137,12 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
     if (!owner) return;
     const r = await sendToMapBuilder(shown, title, {
       ownerId: owner,
-      confirm: (message) => dialogs.confirm({ title: "Replace your unsaved map?", message, confirmLabel: "Replace" }),
+      confirm: (message) =>
+        dialogs.confirm({
+          title: "Replace your unsaved map?",
+          message,
+          confirmLabel: "Replace",
+        }),
     });
     if (r.status === "ok") router.push("/map");
     else if (r.status === "error") setError(r.error ?? "Could not open the map.");
@@ -132,7 +150,12 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
 
   return (
     <main className={pageClass}>
-      <PageHeader title={title ? `${icon} ${title}` : "…"} back={backHref} />
+      <PageHeader
+        title={title ? `${icon} ${title}` : "…"}
+        back={backHref}
+        actions={share && !shared ? <ShareButton target={share} /> : undefined}
+      />
+      {shared && folderId && <SharedBanner info={shared} kind="folder" refId={folderId} />}
 
       {!folderId && (
         <p className="text-sm text-muted">
@@ -150,14 +173,16 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Button
-          variant={showForm ? "secondary" : "primary"}
-          className="shrink-0"
-          onClick={() => setShowForm(!showForm)}
-          aria-expanded={showForm}
-        >
-          {showForm ? "Cancel" : "+ Add"}
-        </Button>
+        {canWrite && (
+          <Button
+            variant={showForm ? "secondary" : "primary"}
+            className="shrink-0"
+            onClick={() => setShowForm(!showForm)}
+            aria-expanded={showForm}
+          >
+            {showForm ? "Cancel" : "+ Add"}
+          </Button>
+        )}
       </div>
 
       <ErrorText>{pq.error || error}</ErrorText>
@@ -168,7 +193,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
         </div>
       )}
 
-      {places.length > 0 && (
+      {places.length > 0 && !shared && (
         <div className="space-y-1">
           <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
             🗺 Draw map of {search.trim() ? "these" : what} ({mappable})
@@ -190,10 +215,10 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
             place={p}
             open={openId === p.id}
             onToggle={() => setOpenId(openId === p.id ? null : p.id)}
-            onSave={(v) => savePlace(p, v)}
-            onDelete={() => removePlace(p)}
+            onSave={canWrite ? (v) => savePlace(p, v) : undefined}
+            onDelete={canWrite ? () => removePlace(p) : undefined}
             highlight={highlightId === p.id}
-            folders={folders}
+            folders={shared ? undefined : folders}
           />
         ))}
       </ul>
@@ -202,7 +227,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
           icon={folderId ? "📁" : "📍"}
           title={places.length === 0 ? "No places yet" : "No places match your search."}
           action={
-            places.length === 0 && !showForm ? (
+            places.length === 0 && !showForm && canWrite ? (
               <Button variant="primary" onClick={() => setShowForm(true)}>
                 + Add a place
               </Button>

@@ -6,6 +6,7 @@ import { useOwnerId } from "@/lib/me";
 import { normalizePhone } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import ShareButton from "@/components/sharing/ShareButton";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -146,7 +147,7 @@ export default function ContactsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="Contacts" back="/dashboard" />
+      <PageHeader title="Contacts" back="/dashboard" actions={<ShareButton target={{ kind: "contacts", title: "Contacts" }} />} />
 
       <div className="flex gap-2">
         <TextField

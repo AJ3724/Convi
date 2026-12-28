@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
 import PageHeader from "@/components/PageHeader";
+import ShareButton from "@/components/sharing/ShareButton";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -136,7 +137,11 @@ export default function DistrictPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title={`🏙 ${title}`} back="/folders" />
+      <PageHeader
+        title={`🏙 ${title}`}
+        back="/folders"
+        actions={district ? <ShareButton target={{ kind: "district", refKey: district, title: district }} /> : undefined}
+      />
 
       {isUnassigned && (
         <p className="text-sm text-muted">

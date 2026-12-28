@@ -34,6 +34,10 @@ export default async function DashboardPage() {
   const name = (profile?.display_name as string | undefined) || user.email?.split("@")[0] || "";
   const role = (profile?.role as Role | undefined) ?? null;
 
+  // invitations addressed to me (0 when the sharing migration isn't applied yet)
+  const { data: pendingCount } = await supabase.rpc("pending_invitation_count");
+  const pending = typeof pendingCount === "number" ? pendingCount : 0;
+
   const bigBtn =
     "flex min-h-16 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 text-center text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";
 
@@ -61,6 +65,15 @@ export default async function DashboardPage() {
             <span aria-hidden>{t.icon}</span> {t.label}
           </Link>
         ))}
+        <Link href="/sharing" className={`${bigBtn} col-span-2 relative`}>
+          <span aria-hidden>👥</span> Sharing
+          {pending > 0 && (
+            <span className="ml-1 inline-flex min-w-7 items-center justify-center rounded-full bg-amber-400 px-2 text-base font-bold text-amber-950">
+              {pending}
+              <span className="sr-only"> pending invitation{pending === 1 ? "" : "s"}</span>
+            </span>
+          )}
+        </Link>
         {role === "super_admin" && (
           <Link
             href="/admin"

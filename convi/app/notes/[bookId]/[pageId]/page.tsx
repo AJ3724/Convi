@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
+import SharedBanner from "@/components/sharing/SharedBanner";
+import { useShareAccess } from "@/lib/sharing/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
@@ -30,7 +32,7 @@ type Bubble = {
 };
 
 // PostgREST may return a 1-to-1 relation as an object or an array
-const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
+const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? (x[0] ?? null) : x);
 
 const input = inputClass;
 
@@ -67,11 +69,22 @@ export default function EditorPage() {
     ]);
     const err = p.error ?? b.error;
     if (err) return { data: null, error: err.message };
-    return { data: { title: p.data?.title ?? null, bubbles: (b.data ?? []) as Bubble[] }, error: null };
+    return {
+      data: {
+        title: p.data?.title ?? null,
+        bubbles: (b.data ?? []) as Bubble[],
+      },
+      error: null,
+    };
   });
   const pageTitle = q.data?.title ?? "";
   const bubbles = q.data?.bubbles ?? [];
   const load = q.reload;
+  // in a book shared with me: "view" is read only; "edit" may change notes but not add reminders
+  const acc = useShareAccess("book", bookId);
+  const shared = acc.info && acc.info.access !== "owner" ? acc.info : null;
+  const readOnly = acc.access !== "owner" && acc.access !== "edit";
+  const types: BubbleType[] = shared ? ["text", "link", "task"] : ["text", "link", "task", "reminder"];
   const setBubbles = (f: (l: Bubble[]) => Bubble[]) => q.mutate((d) => ({ ...d, bubbles: f(d.bubbles) }));
 
   // report a failed save instead of silently losing it
@@ -106,9 +119,7 @@ export default function EditorPage() {
       }
     }
 
-    const position = bubbles.length
-      ? Math.max(...bubbles.map((b) => b.position)) + 1
-      : 0;
+    const position = bubbles.length ? Math.max(...bubbles.map((b) => b.position)) + 1 : 0;
 
     setAdding(true);
     const { data: b, error: bErr } = await supabase
@@ -192,13 +203,13 @@ export default function EditorPage() {
 
   const needsDate = type === "task" || type === "reminder";
 
-  if (q.data && q.data.title === null) {
+  if ((q.data && q.data.title === null) || acc.access === null) {
     return (
       <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6">
         <PageHeader title="Page not found" back={`/notes/${bookId}`} />
         <EmptyState
           icon="📄"
-          title="This page doesn't exist or was deleted."
+          title="This page doesn't exist, was deleted, or is no longer shared with you."
           action={<ButtonLink href={`/notes/${bookId}`}>Back to the book</ButtonLink>}
         />
       </main>
@@ -214,12 +225,15 @@ export default function EditorPage() {
             <input
               key={pageTitle}
               defaultValue={pageTitle}
+              readOnly={readOnly}
               onBlur={(e) => renamePage(e.target.value)}
               className="w-full min-h-11 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-indigo-500/40 sm:text-2xl"
               aria-label="Page title"
             />
           }
         />
+
+        {shared && <SharedBanner info={shared} kind="book" refId={bookId} />}
 
         <ErrorText>{q.error || error}</ErrorText>
 
@@ -240,6 +254,7 @@ export default function EditorPage() {
                         type="checkbox"
                         className="h-6 w-6"
                         checked={task?.is_done ?? false}
+                        disabled={readOnly}
                         onChange={(e) => toggleTask(b, e.target.checked)}
                         aria-label={task?.is_done ? "Mark as not done" : "Mark as done"}
                       />
@@ -261,13 +276,12 @@ export default function EditorPage() {
                           className="block truncate font-medium underline"
                         >
                           {link.title ?? link.url}
-                          <span className="block truncate text-xs font-normal text-muted no-underline">
-                            {link.url}
-                          </span>
+                          <span className="block truncate text-xs font-normal text-muted no-underline">{link.url}</span>
                         </a>
                         <textarea
                           defaultValue={link.description ?? ""}
                           onBlur={(e) => saveDescription(b, e.target.value)}
+                          readOnly={readOnly}
                           placeholder="Add a description"
                           rows={Math.max(1, (link.description ?? "").split("\n").length)}
                           aria-label="Link description"
@@ -278,6 +292,7 @@ export default function EditorPage() {
                       <textarea
                         defaultValue={b.content}
                         onBlur={(e) => saveText(b, e.target.value)}
+                        readOnly={readOnly}
                         aria-label={`${b.type} text`}
                         rows={Math.max(1, b.content.split("\n").length)}
                         className={`w-full resize-none bg-transparent text-base outline-none ${
@@ -299,86 +314,95 @@ export default function EditorPage() {
                     )}
                   </div>
 
-                  <button
-                    onClick={() => removeBubble(b)}
-                    className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
-                    aria-label="Delete bubble"
-                  >
-                    ✕
-                  </button>
+                  {!readOnly && (
+                    <button
+                      onClick={() => removeBubble(b)}
+                      className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
+                      aria-label="Delete bubble"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
               </li>
             );
           })}
           {!q.loading && bubbles.length === 0 && !q.error && (
-            <EmptyState icon="💬" title="Empty page">Add your first bubble with the box at the bottom.</EmptyState>
+            <EmptyState icon="💬" title="Empty page">
+              {readOnly ? null : "Add your first bubble with the box at the bottom."}
+            </EmptyState>
           )}
         </ul>
       </div>
 
       {/* Composer: sticks to the bottom of the screen */}
-      <form
-        onSubmit={addBubble}
-        className="sticky bottom-0 space-y-2 border-t border-gray-300 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-gray-700 dark:bg-zinc-900 sm:px-6"
-      >
-        <div className="grid grid-cols-4 gap-2">
-          {(["text", "link", "task", "reminder"] as BubbleType[]).map((t) => (
-            <button
-              type="button"
-              key={t}
-              onClick={() => setType(t)}
-              aria-pressed={type === t}
-              className={cx(
-                buttonClass(type === t ? "primary" : "secondary"),
-                "w-full px-1 capitalize"
-              )}
+      {!readOnly && (
+        <form
+          onSubmit={addBubble}
+          className="sticky bottom-0 space-y-2 border-t border-gray-300 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-gray-700 dark:bg-zinc-900 sm:px-6"
+        >
+          <div className={`grid gap-2 ${types.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+            {types.map((t) => (
+              <button
+                type="button"
+                key={t}
+                onClick={() => setType(t)}
+                aria-pressed={type === t}
+                className={cx(buttonClass(type === t ? "primary" : "secondary"), "w-full px-1 capitalize")}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
+          {needsDate && (
+            <input
+              type="datetime-local"
+              className={input}
+              value={when}
+              onChange={(e) => setWhen(e.target.value)}
+              aria-label={type === "task" ? "Due date (optional)" : "Remind at"}
+            />
+          )}
+
+          {type === "link" && (
+            <input
+              className={input}
+              placeholder="Description (optional)"
+              aria-label="Link description (optional)"
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+            />
+          )}
+
+          <div className="flex gap-2">
+            <input
+              aria-label="Bubble text"
+              className={`${input} min-w-0 flex-1`}
+              placeholder={
+                type === "link"
+                  ? "Paste a link"
+                  : type === "task"
+                    ? "What needs doing?"
+                    : type === "reminder"
+                      ? "Remind me to..."
+                      : "Write a note"
+              }
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              className="shrink-0 px-5"
+              loading={adding}
+              disabled={!content.trim()}
             >
-              {t}
-            </button>
-          ))}
-        </div>
-
-        {needsDate && (
-          <input
-            type="datetime-local"
-            className={input}
-            value={when}
-            onChange={(e) => setWhen(e.target.value)}
-            aria-label={type === "task" ? "Due date (optional)" : "Remind at"}
-          />
-        )}
-
-        {type === "link" && (
-          <input
-            className={input}
-            placeholder="Description (optional)"
-            aria-label="Link description (optional)"
-            value={desc}
-            onChange={(e) => setDesc(e.target.value)}
-          />
-        )}
-
-        <div className="flex gap-2">
-          <input
-            aria-label="Bubble text"
-            className={`${input} min-w-0 flex-1`}
-            placeholder={
-              type === "link"
-                ? "Paste a link"
-                : type === "task"
-                ? "What needs doing?"
-                : type === "reminder"
-                ? "Remind me to..."
-                : "Write a note"
-            }
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-          />
-          <Button type="submit" variant="primary" className="shrink-0 px-5" loading={adding} disabled={!content.trim()}>
-            Add
-          </Button>
-        </div>
-      </form>
+              Add
+            </Button>
+          </div>
+        </form>
+      )}
     </main>
   );
 }
