@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
 import GroupSheet from "@/components/sharing/GroupSheet";
 import InviteSheet from "@/components/sharing/InviteSheet";
 import AccessSettings from "@/components/sharing/AccessSettings";
 import SharedWithMe from "@/components/sharing/SharedWithMe";
+import SendReview from "@/components/snr/SendReview";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Badge, EmptyState, ListSkeleton } from "@/components/ui/Display";
@@ -17,8 +18,10 @@ import { useMe } from "@/lib/me";
 import { clearQueryCache, useCachedQuery } from "@/lib/useCachedQuery";
 import { isMigrationMsg, sharing, type InvitationForMe, type MyInvitation, type Overview } from "@/lib/sharing/client";
 import { sectionList } from "@/lib/sharing/kinds";
+import { snr } from "@/lib/snr/client";
 
-type Tab = "with-me" | "settings" | "groups";
+type Tab = "with-me" | "settings" | "groups" | "send";
+const TABS: Tab[] = ["with-me", "settings", "groups", "send"];
 type Data = { overview: Overview; invitations: MyInvitation[]; forMe: InvitationForMe[] };
 
 const ROLE_TONE = { owner: "indigo", admin: "amber", member: "gray" } as const;
@@ -32,6 +35,19 @@ export default function SharingPage() {
   const [groupName, setGroupName] = useState("");
   const [busy, setBusy] = useState("");
   const [inviting, setInviting] = useState(false);
+  const [snrBadge, setSnrBadge] = useState(0);
+
+  // ?tab=send (from a notification or a link) opens that tab
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (t && TABS.includes(t)) setTab(t);
+  }, []);
+
+  useEffect(() => {
+    if (me.status !== "ready" || me.acting) return;
+    snr.badge().then((r) => setSnrBadge(r.data ?? 0));
+  }, [me.status, me.acting, tab]);
 
   const q = useCachedQuery<Data>(me.status === "ready" && !me.acting ? "sharing:overview" : null, async () => {
     const [a, b, c] = await Promise.all([sharing.overview(), sharing.myInvitations(), sharing.invitationsForMe()]);
@@ -50,6 +66,7 @@ export default function SharingPage() {
     { id: "with-me", label: "Shared with me" },
     { id: "settings", label: "My access settings", count: d?.overview.requests_in.length },
     { id: "groups", label: "Groups", count: d?.overview.groups.length },
+    { id: "send", label: "Send & review", count: snrBadge },
   ];
 
   async function respond(i: InvitationForMe, accept: boolean) {
@@ -145,7 +162,7 @@ export default function SharingPage() {
         </section>
       )}
 
-      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Sharing" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800 sm:grid-cols-4">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -165,7 +182,13 @@ export default function SharingPage() {
         ))}
       </div>
 
-      {q.loading && <ListSkeleton rows={3} className="h-16" />}
+      {q.loading && tab !== "send" && <ListSkeleton rows={3} className="h-16" />}
+
+      {tab === "send" && (
+        <section id="panel-send" role="tabpanel" aria-labelledby="tab-send">
+          <SendReview />
+        </section>
+      )}
 
       {d && tab === "with-me" && (
         <section id="panel-with-me" role="tabpanel" aria-labelledby="tab-with-me">

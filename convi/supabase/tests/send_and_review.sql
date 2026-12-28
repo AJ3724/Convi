@@ -230,7 +230,10 @@ select pg_temp.as_user(pg_temp.a());
 select pg_temp.expect('A: nothing of A''s own to send',
   (select x ->> 'changed' from jsonb_array_elements(public.snr_my_links('email_person')) x), 'false');
 select pg_temp.expect('A has one history entry', jsonb_array_length(public.snr_history('email_person', pg_temp.tony()) -> 'versions')::text, '1');
+select pg_temp.expect('A''s item shows as having history',
+  (public.snr_history_items('email_person') ->> pg_temp.tony()::text), '1');
 select pg_temp.as_user(pg_temp.b());
+select pg_temp.expect('B sees no history of A''s', public.snr_history_items('email_person')::text, '{}');
 select pg_temp.expect('B cannot read A''s history', coalesce(public.snr_history('email_person', pg_temp.tony())::text, 'null'), 'null');
 select pg_temp.as_admin();
 

@@ -1,0 +1,114 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Sheet } from "@/components/ui/Sheet";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { cardClass } from "@/components/ui/styles";
+import DiffView from "@/components/snr/DiffView";
+import { api } from "@/lib/api";
+import { diff } from "@/lib/snr/diff";
+import { clearSnrCache, snr, type History, type Version } from "@/lib/snr/client";
+import type { Kind } from "@/lib/snr/kinds";
+
+const REASON: Record<Version["reason"], string> = {
+  accepted: "Before accepting changes",
+  partially_accepted: "Before accepting some changes",
+  before_restore: "Before a restore",
+  restore: "Restored",
+};
+
+// Earlier versions of one of my items (kept when I accept changes or restore), with Restore
+export default function HistorySheet({
+  kind,
+  itemId,
+  title,
+  onClose,
+  onRestored,
+}: {
+  kind: Kind;
+  itemId: string;
+  title: string;
+  onClose: () => void;
+  onRestored?: () => void;
+}) {
+  const dialogs = useDialogs();
+  const toast = useToast();
+  const [data, setData] = useState<History | null>(null);
+  const [error, setError] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async () => {
+    const r = await snr.history(kind, itemId);
+    if (r.error) setError(r.error);
+    else if (!r.data) setError("This item no longer exists.");
+    else setData(r.data);
+  }, [kind, itemId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  async function restore(v: Version) {
+    if (!data) return;
+    const n = diff(kind, data.current, v.snapshot).length;
+    const ok = await dialogs.confirm({
+      title: "Restore this version?",
+      message: `“${title}” goes back to how it was on ${new Date(v.created_at).toLocaleString()} (${n} difference${n === 1 ? "" : "s"}). The current version is kept in the history, so you can undo this.`,
+      confirmLabel: "Restore",
+    });
+    if (!ok) return;
+    setBusy(v.id);
+    const r = await api("/api/snr/versions/" + v.id, { method: "POST", body: { expectedHash: data.current_hash } });
+    setBusy("");
+    if (!r.ok) {
+      toast.error(r.error);
+      return load();
+    }
+    clearSnrCache();
+    toast.success("Restored.");
+    onRestored?.();
+    onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={`🕘 History of “${title}”`} description="Kept for 90 days, the last 20 versions.">
+      {error && <ErrorText>{error}</ErrorText>}
+      {!data && !error && <ListSkeleton rows={2} className="h-16" />}
+      {data && data.versions.length === 0 && <EmptyState icon="🕘" title="No earlier versions." />}
+      {data && (
+        <ul className="space-y-2">
+          {data.versions.map((v) => {
+            const changes = diff(kind, data.current, v.snapshot);
+            return (
+              <li key={v.id} className={`${cardClass} space-y-2 p-3`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{new Date(v.created_at).toLocaleString()}</span>
+                    <span className="block text-xs text-muted">
+                      {REASON[v.reason]}
+                      {v.from_name ? ` from ${v.from_name}` : ""} · {changes.length} difference{changes.length === 1 ? "" : "s"} from now
+                    </span>
+                  </span>
+                  <Button onClick={() => setOpen(open === v.id ? null : v.id)} aria-expanded={open === v.id}>
+                    {open === v.id ? "Hide" : "Compare"}
+                  </Button>
+                  <Button variant="primary" onClick={() => restore(v)} loading={busy === v.id} disabled={changes.length === 0}>
+                    Restore this version
+                  </Button>
+                </div>
+                {open === v.id && (
+                  <DiffView kind={kind} changes={changes} showMine={false} labels={{ base: "Now", mine: "Now", proposed: "This version" }} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}

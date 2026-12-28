@@ -1678,6 +1678,19 @@ begin
 end;
 $$;
 
+-- Which of my items of one kind have history (item id -> number of versions)
+create or replace function public.snr_history_items(p_kind text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(jsonb_object_agg(x.item_id, x.n), '{}'::jsonb)
+  from (select v.item_id, count(*) as n from public.snr_versions v
+        where v.owner_id = public.sharing_caller() and v.kind = p_kind group by v.item_id) x;
+$$;
+
 -- Badge: things waiting for me (muted people don't count) and answers I haven't seen
 create or replace function public.snr_badge()
 returns int
@@ -1715,6 +1728,7 @@ begin
     'public.snr_review(uuid)',
     'public.snr_my_changes(uuid)',
     'public.snr_history(text, uuid)',
+    'public.snr_history_items(text)',
     'public.snr_badge()'
   ] loop
     execute format('revoke all on function %s from public, anon', f);
