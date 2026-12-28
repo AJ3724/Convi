@@ -10,7 +10,7 @@ import SendSheet, { type SendItem } from "@/components/snr/SendSheet";
 import ChangesSheet from "@/components/snr/ChangesSheet";
 import HistorySheet from "@/components/snr/HistorySheet";
 import { api } from "@/lib/api";
-import { clearSnrCache, type ItemStates, type LinkInfo } from "@/lib/snr/client";
+import { clearSnrCache, useScopeId, type ItemStates, type LinkInfo } from "@/lib/snr/client";
 import type { Kind } from "@/lib/snr/kinds";
 
 // The marker shown on one of my items: who it's linked with and what's waiting
@@ -41,13 +41,13 @@ export function LinkMarker({ states, id }: { states: ItemStates; id: string }) {
   );
 }
 
-// "📨 Send…" for a whole list: tick the items to send
+// "📨 Send copies…" for a whole list: tick the items to send
 export function SendManyButton({ states, choices }: { states: ItemStates; choices: SendItem[] }) {
   const [open, setOpen] = useState(false);
   if (!states.enabled || choices.length === 0) return null;
   return (
     <>
-      <Button className="shrink-0" onClick={() => setOpen(true)} aria-label="Send items to someone">
+      <Button className="shrink-0" onClick={() => setOpen(true)} aria-label="Send copies to someone">
         📨 Send…
       </Button>
       {open && (
@@ -69,19 +69,25 @@ export function SendManyButton({ states, choices }: { states: ItemStates; choice
 // someone else's screens or in "Open as user".
 export default function SnrItemBar({
   kind,
-  id,
+  id: givenId,
+  scope,
   title,
+  meta,
   states,
   className,
   onItemChanged,
 }: {
   kind: Kind;
-  id: string;
+  id?: string;
+  scope?: string; // my single-locations list ("single") or a district folder ("district:<name>")
   title: string;
+  meta?: string;
   states: ItemStates;
   className?: string;
   onItemChanged?: () => void; // the item itself changed (restore): reload the page's data
 }) {
+  const scopeId = useScopeId(scope ?? null);
+  const id = (scope ? scopeId : givenId) ?? "";
   const [sending, setSending] = useState(false);
   const [openLink, setOpenLink] = useState<LinkInfo | null>(null);
   const [changes, setChanges] = useState<LinkInfo | null>(null);
@@ -89,8 +95,8 @@ export default function SnrItemBar({
   const dialogs = useDialogs();
   const toast = useToast();
   if (!states.enabled) return null;
-  const links = states.links.get(id) ?? [];
-  const versions = states.history[id] ?? 0;
+  const links = id ? states.links.get(id) ?? [] : [];
+  const versions = id ? states.history[id] ?? 0 : 0;
   const refresh = () => {
     clearSnrCache();
     states.reload();
@@ -128,10 +134,10 @@ export default function SnrItemBar({
           <span className="truncate">{linkText(l)}</span>
         </button>
       ))}
-      <Button onClick={() => setSending(true)}>📨 Send to…</Button>
+      <Button onClick={() => setSending(true)}>📨 Send a copy</Button>
       {versions > 0 && <Button onClick={() => setHistory(true)}>🕘 History</Button>}
 
-      {sending && <SendSheet open onClose={() => { setSending(false); refresh(); }} items={[{ kind, id, title }]} />}
+      {sending && <SendSheet open onClose={() => { setSending(false); refresh(); }} items={[{ kind, id, title, scope, meta }]} />}
       {history && <HistorySheet kind={kind} itemId={id} title={title} onClose={() => setHistory(false)} onRestored={() => { refresh(); onItemChanged?.(); }} />}
       {changes && <ChangesSheet link={changes} onClose={() => setChanges(null)} onDone={refresh} />}
       {openLink && (
@@ -146,8 +152,8 @@ export default function SnrItemBar({
           )}
           <div className="grid gap-2">
             {openLink.waiting > 0 && (
-              <ButtonLink variant="primary" href="/sharing?tab=send">
-                Review {openLink.waiting} waiting change{openLink.waiting === 1 ? "" : "s"}
+              <ButtonLink variant="primary" href="/sharing?tab=received">
+                Review changes ({openLink.waiting} waiting)
               </ButtonLink>
             )}
             <Button

@@ -8,7 +8,7 @@ import { ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useToast } from "@/components/ui/Toast";
 import DiffView from "@/components/snr/DiffView";
 import { api } from "@/lib/api";
-import { diff } from "@/lib/snr/diff";
+import { diff, summary } from "@/lib/snr/diff";
 import { clearSnrCache, snr, type LinkInfo, type MyChanges } from "@/lib/snr/client";
 
 // "Send my changes": shows what is different from the last version we had in common, then sends it
@@ -72,7 +72,14 @@ export default function ChangesSheet({ link, onClose, onDone }: { link: LinkInfo
       )}
       {data && (
         <>
-          <DiffView kind={data.kind} changes={changes} showMine={false} labels={{ base: "Last shared", mine: "Last shared", proposed: "Yours now" }} />
+          {changes.length > 0 && <p className="font-medium">{summary(data.kind, changes)}</p>}
+          <DiffView
+            kind={data.kind}
+            changes={changes}
+            showMine={false}
+            snaps={[data.mine, data.agreed]}
+            labels={{ base: "Last shared", mine: "Last shared", proposed: "Yours now" }}
+          />
           {changes.length > 0 && (
             <TextArea label="Note (optional)" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           )}

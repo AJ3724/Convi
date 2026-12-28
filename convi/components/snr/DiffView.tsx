@@ -2,16 +2,30 @@
 
 import { Badge } from "@/components/ui/Display";
 import { cardClass, cx } from "@/components/ui/styles";
-import { COLLS, FIELDS, type FieldDef, type Kind } from "@/lib/snr/kinds";
+import { COLLS, FIELDS, isContainer, type FieldDef, type Kind } from "@/lib/snr/kinds";
 import type { Change, Child, Snap } from "@/lib/snr/diff";
 
 // Before/after of a proposal (or of "my changes"), one card per change. Stacked on phones,
 // side by side from the sm breakpoint. With threeWay, a conflicting change also shows the base.
+// Folders and books: the changes are grouped (places / pages / notes) and each card folds open.
 
 const BUBBLE_ICON: Record<string, string> = { text: "💬", task: "☑️", link: "🔗", reminder: "🔔" };
 
-export function valueText(def: FieldDef | undefined, v: unknown): string {
+// Finds a child's title in any of the versions (a note's page)
+export type RefTitle = (coll: string, key: unknown) => string;
+export const refTitleFrom =
+  (snaps: (Snap | null | undefined)[]): RefTitle =>
+  (coll, key) => {
+    for (const s of snaps) {
+      const c = s?.children?.[coll]?.find((x) => x.k === key);
+      if (c) return String(c.title ?? "").trim() || "Untitled";
+    }
+    return "a page";
+  };
+
+export function valueText(def: FieldDef | undefined, v: unknown, ref?: RefTitle): string {
   if (v === null || v === undefined || v === "") return "—";
+  if (def?.type === "ref" && def.ref) return ref ? ref(def.ref, v) : "—";
   if (def?.type === "bool") return v ? "Yes" : "No";
   if (def?.type === "datetime" && typeof v === "string") {
     const d = new Date(v);
@@ -36,6 +50,12 @@ export function childText(coll: string, c: Child | undefined): string {
     }
     case "stops":
       return String(c.label ?? "").trim() || `${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}`;
+    case "places": {
+      const where = [c.cadaster, c.district].filter((x) => typeof x === "string" && x.trim()).join(", ");
+      return `📍 ${String(c.name ?? "").trim() || "Unnamed place"}${where ? ` · ${where}` : ""}`;
+    }
+    case "pages":
+      return `📄 ${String(c.title ?? "").trim() || "Untitled"}`;
     default:
       return c.k;
   }
@@ -53,8 +73,7 @@ function Cell({ label, children, tone }: { label: string; children: React.ReactN
         "min-w-0 rounded-lg p-2 text-sm",
         tone === "new" && "bg-emerald-50 text-emerald-950 dark:bg-emerald-950/50 dark:text-emerald-100",
         tone === "gone" && "bg-red-50 text-red-950 dark:bg-red-950/40 dark:text-red-100",
-        tone === "old" && "bg-gray-50 dark:bg-zinc-800/60",
-        tone === "plain" && "bg-gray-50 dark:bg-zinc-800/60"
+        (tone === "old" || tone === "plain") && "bg-gray-50 dark:bg-zinc-800/60"
       )}
     >
       <div className="text-xs font-medium text-muted">{label}</div>
@@ -63,26 +82,167 @@ function Cell({ label, children, tone }: { label: string; children: React.ReactN
   );
 }
 
-function ChildFields({ kind, coll, ch, side }: { kind: Kind; coll: string; ch: Change; side: "base" | "mine" | "proposed" }) {
+// A child's visible fields (all of them for an added or removed child, the changed ones otherwise)
+function ChildFields({
+  kind,
+  coll,
+  ch,
+  side,
+  refTitle,
+}: {
+  kind: Kind;
+  coll: string;
+  ch: Change;
+  side: "base" | "mine" | "proposed";
+  refTitle: RefTitle;
+}) {
   const c = ch[side] as Child | undefined;
   if (!c) return <>{side === "mine" ? "Not in yours" : "—"}</>;
-  if (ch.type !== "changed") return <>{childText(coll, c)}</>;
   const defs = collDef(kind, coll)?.fields ?? [];
+  const keys =
+    ch.type === "changed"
+      ? ch.fields ?? []
+      : isContainer(kind)
+        ? defs.filter((d) => !d.hidden && c[d.key] !== null && c[d.key] !== undefined && c[d.key] !== "").map((d) => d.key)
+        : null;
+  if (!keys) return <>{childText(coll, c)}</>;
   return (
     <ul className="space-y-0.5">
-      {(ch.fields ?? []).map((f) => {
+      {keys.map((f) => {
         const def = defs.find((d) => d.key === f);
         if (def?.hidden) return null;
         return (
           <li key={f}>
             <span className="text-muted">{def?.label ?? f}: </span>
-            {valueText(def, c[f])}
+            {valueText(def, c[f], refTitle)}
           </li>
         );
       })}
     </ul>
   );
 }
+
+type CardProps = {
+  kind: Kind;
+  ch: Change;
+  selectable: boolean;
+  selected?: Set<string>;
+  onToggle?: (id: string) => void;
+  threeWay: boolean;
+  labels: Labels;
+  showMine: boolean;
+  refTitle: RefTitle;
+  fold: boolean;
+};
+
+function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels, showMine, refTitle, fold }: CardProps) {
+  const coll = ch.coll ?? "";
+  const cdef = ch.coll ? collDef(kind, ch.coll) : undefined;
+  const fdef = ch.field ? fieldDef(kind, ch.field) : undefined;
+  if (fdef?.hidden) return null;
+  const child = (ch.proposed ?? ch.base) as Child | undefined;
+  const what =
+    ch.type === "field"
+      ? fdef?.label ?? ch.field
+      : isContainer(kind)
+        ? childText(coll, child)
+        : `${cdef?.one ? cdef.one[0].toUpperCase() + cdef.one.slice(1) : "Item"} ${ch.type}`;
+  // where a note is (and whether it moved)
+  const refField = cdef?.fields.find((f) => f.type === "ref");
+  const where = refField && child ? refTitle(refField.ref!, child[refField.key]) : null;
+  const moved =
+    refField && ch.type === "changed" && (ch.fields ?? []).includes(refField.key)
+      ? `moved from “${refTitle(refField.ref!, (ch.base as Child)[refField.key])}”`
+      : null;
+  const tone = ch.type === "added" ? "green" : ch.type === "removed" ? "red" : "amber";
+  const mark = ch.type === "added" ? "Added" : ch.type === "removed" ? "Removed" : "Changed";
+  const left = showMine && ch.mine !== undefined ? "mine" : "base";
+  const showBase = threeWay && ch.conflict;
+  const id = `chg-${ch.id.replace(/[^a-z0-9]/gi, "-")}`;
+  const disabled = ch.already;
+  const value = (side: "base" | "mine" | "proposed") =>
+    ch.type === "field" ? valueText(fdef, ch[side], refTitle) : <ChildFields kind={kind} coll={coll} ch={ch} side={side} refTitle={refTitle} />;
+
+  const head = (
+    <span className="min-w-0 flex-1">
+      <span className="flex flex-wrap items-center gap-2">
+        <Badge tone={tone}>{mark}</Badge>
+        <span className="min-w-0 break-words font-medium">{what}</span>
+      </span>
+      {where && (
+        <span className="mt-0.5 block text-xs text-muted">
+          On “{where}”{moved ? ` · ${moved}` : ""}
+        </span>
+      )}
+      {ch.conflict && (
+        <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">⚠️ You changed this too since the proposal was made.</span>
+      )}
+      {ch.already && <span className="mt-1 block text-xs text-muted">Yours already has this.</span>}
+    </span>
+  );
+  const cells = (
+    <div className={cx("grid gap-2", showBase ? "sm:grid-cols-3" : ch.type === "added" ? "" : "sm:grid-cols-2")}>
+      {showBase && (
+        <Cell label={labels.base} tone="plain">
+          {value("base")}
+        </Cell>
+      )}
+      {ch.type !== "added" && (
+        <Cell label={left === "mine" ? labels.mine : labels.base} tone={ch.type === "removed" ? "gone" : "old"}>
+          {value(left)}
+        </Cell>
+      )}
+      {ch.type !== "removed" && (
+        <Cell label={labels.proposed} tone="new">
+          {value("proposed")}
+        </Cell>
+      )}
+    </div>
+  );
+
+  return (
+    <li
+      className={cx(
+        cardClass,
+        "space-y-2 p-3",
+        ch.conflict && "border-amber-500 dark:border-amber-500",
+        selectable && selected?.has(ch.id) && "ring-2 ring-indigo-500"
+      )}
+    >
+      <div className="flex items-start gap-2">
+        {selectable && (
+          <input
+            id={id}
+            type="checkbox"
+            aria-label={`Take: ${mark} ${what}`}
+            className="mt-2.5 h-6 w-6 shrink-0 accent-indigo-600"
+            checked={!disabled && !!selected?.has(ch.id)}
+            disabled={disabled}
+            onChange={() => onToggle?.(ch.id)}
+          />
+        )}
+        {fold ? (
+          <details className="group min-w-0 flex-1">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+              {head}
+              <span aria-hidden className="shrink-0 text-muted transition-transform group-open:rotate-90">
+                ›
+              </span>
+            </summary>
+            <div className="pt-2">{cells}</div>
+          </details>
+        ) : (
+          <label htmlFor={selectable ? id : undefined} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center">
+            {head}
+          </label>
+        )}
+      </div>
+      {!fold && cells}
+    </li>
+  );
+}
+
+const ORDER = { field: 0, added: 1, changed: 2, removed: 3 } as const;
 
 export default function DiffView({
   kind,
@@ -90,96 +250,81 @@ export default function DiffView({
   selectable = false,
   selected,
   onToggle,
+  onSelectMany,
   threeWay = false,
   labels = { base: "Before", mine: "Yours now", proposed: "Proposed" },
   showMine = true,
+  snaps = [],
 }: {
   kind: Kind;
   changes: Change[];
   selectable?: boolean;
   selected?: Set<string>;
   onToggle?: (id: string) => void;
+  onSelectMany?: (ids: string[], on: boolean) => void; // "select all in this group"
   threeWay?: boolean;
   labels?: Labels;
   showMine?: boolean; // false: compare base and proposed only ("my changes")
+  snaps?: (Snap | null | undefined)[]; // the versions, to show a note's page title
 }) {
   if (changes.length === 0) return <p className="text-sm text-muted">No differences.</p>;
-  return (
-    <ul className="space-y-2">
-      {changes.map((ch) => {
-        const coll = ch.coll ?? "";
-        const cdef = ch.coll ? collDef(kind, ch.coll) : undefined;
-        const fdef = ch.field ? fieldDef(kind, ch.field) : undefined;
-        if (fdef?.hidden) return null;
-        const what =
-          ch.type === "field"
-            ? fdef?.label ?? ch.field
-            : `${cdef?.one ? cdef.one[0].toUpperCase() + cdef.one.slice(1) : "Item"} ${ch.type}`;
-        const tone = ch.type === "added" ? "green" : ch.type === "removed" ? "red" : "amber";
-        const mark = ch.type === "added" ? "Added" : ch.type === "removed" ? "Removed" : "Changed";
-        const left = showMine && ch.mine !== undefined ? "mine" : "base";
-        const showBase = threeWay && ch.conflict;
-        const id = `chg-${ch.id.replace(/[^a-z0-9]/gi, "-")}`;
-        const disabled = ch.already;
-        const value = (side: "base" | "mine" | "proposed") =>
-          ch.type === "field" ? valueText(fdef, ch[side]) : <ChildFields kind={kind} coll={coll} ch={ch} side={side} />;
+  const refTitle = refTitleFrom(snaps);
+  const card = (ch: Change, fold: boolean) => (
+    <ChangeCard
+      key={ch.id}
+      kind={kind}
+      ch={ch}
+      selectable={selectable}
+      selected={selected}
+      onToggle={onToggle}
+      threeWay={threeWay}
+      labels={labels}
+      showMine={showMine}
+      refTitle={refTitle}
+      fold={fold}
+    />
+  );
 
+  if (!isContainer(kind)) return <ul className="space-y-2">{changes.map((ch) => card(ch, false))}</ul>;
+
+  const fields = changes.filter((c) => c.type === "field");
+  return (
+    <div className="space-y-4">
+      {fields.length > 0 && <ul className="space-y-2">{fields.map((ch) => card(ch, false))}</ul>}
+      {COLLS[kind].map((c) => {
+        const list = changes.filter((x) => x.coll === c.key).sort((a, b) => ORDER[a.type] - ORDER[b.type]);
+        if (list.length === 0) return null;
+        const open = list.filter((x) => !x.already).map((x) => x.id);
+        const all = open.length > 0 && open.every((id) => selected?.has(id));
         return (
-          <li
-            key={ch.id}
-            className={cx(
-              cardClass,
-              "space-y-2 p-3",
-              ch.conflict && "border-amber-500 dark:border-amber-500",
-              selectable && selected?.has(ch.id) && "ring-2 ring-indigo-500"
-            )}
-          >
-            <div className="flex items-start gap-2">
-              {selectable && (
-                <input
-                  id={id}
-                  type="checkbox"
-                  className="mt-0.5 h-6 w-6 shrink-0 accent-indigo-600"
-                  checked={!disabled && !!selected?.has(ch.id)}
-                  disabled={disabled}
-                  onChange={() => onToggle?.(ch.id)}
-                />
-              )}
-              <label htmlFor={selectable ? id : undefined} className="min-w-0 flex-1 cursor-pointer">
-                <span className="flex flex-wrap items-center gap-2">
-                  <Badge tone={tone}>{mark}</Badge>
-                  <span className="font-medium">{what}</span>
-                </span>
-                {ch.conflict && (
-                  <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">
-                    ⚠️ You changed this too since the proposal was made.
-                  </span>
-                )}
-                {ch.already && <span className="mt-1 block text-xs text-muted">Yours already has this.</span>}
-              </label>
-            </div>
-            <div className={cx("grid gap-2", showBase ? "sm:grid-cols-3" : ch.type === "added" ? "" : "sm:grid-cols-2")}>
-              {showBase && <Cell label={labels.base} tone="plain">{value("base")}</Cell>}
-              {ch.type !== "added" && (
-                <Cell label={left === "mine" ? labels.mine : labels.base} tone={ch.type === "removed" ? "gone" : "old"}>
-                  {value(left)}
-                </Cell>
-              )}
-              {ch.type !== "removed" && (
-                <Cell label={labels.proposed} tone="new">
-                  {value("proposed")}
-                </Cell>
+          <section key={c.key} className="space-y-2" aria-label={c.label}>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="min-w-0 flex-1 font-semibold">
+                {c.label} <span className="text-sm font-normal text-muted">({list.length})</span>
+              </h3>
+              {selectable && onSelectMany && open.length > 1 && (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-lg px-2 text-sm text-indigo-700 underline dark:text-indigo-300"
+                  onClick={() => onSelectMany(open, !all)}
+                >
+                  {all ? `Untick all ${c.label.toLowerCase()}` : `Tick all ${c.label.toLowerCase()}`}
+                </button>
               )}
             </div>
-          </li>
+            <ul className="space-y-2">{list.map((ch) => card(ch, true))}</ul>
+          </section>
         );
       })}
-    </ul>
+    </div>
   );
 }
 
-// A readable summary of a whole version (for previews and history)
+// A readable summary of a whole version (for previews and history). A book lists its pages
+// with their notes under each one.
 export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
+  const byPos = (a: Child, b: Child) => Number(a.position ?? 0) - Number(b.position ?? 0);
+  const byName = (a: Child, b: Child) => String(a.name ?? "").localeCompare(String(b.name ?? ""));
   return (
     <div className="space-y-3">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
@@ -192,26 +337,47 @@ export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
             </div>
           ))}
       </dl>
-      {COLLS[kind].map((c) => {
-        const list = [...(snap.children?.[c.key] ?? [])].sort(
-          (a, b) => Number(a.position ?? 0) - Number(b.position ?? 0)
-        );
-        if (list.length === 0) return null;
-        return (
-          <div key={c.key} className="space-y-1">
-            <h4 className="text-sm font-semibold">
-              {c.label} ({list.length})
-            </h4>
-            <ul className="space-y-1 text-sm">
-              {list.map((x) => (
-                <li key={x.k} className="break-words rounded-lg bg-gray-50 px-2 py-1 dark:bg-zinc-800/60">
-                  {childText(c.key, x)}
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      {kind === "book" ? (
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold">Pages ({snap.children?.pages?.length ?? 0})</h4>
+          {[...(snap.children?.pages ?? [])].sort(byPos).map((pg) => {
+            const notes = (snap.children?.bubbles ?? []).filter((b) => b.page === pg.k).sort(byPos);
+            return (
+              <details key={pg.k} className="rounded-lg bg-gray-50 px-2 py-1 dark:bg-zinc-800/60">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+                  {childText("pages", pg)} <span className="ml-1 font-normal text-muted">({notes.length})</span>
+                </summary>
+                <ul className="space-y-1 pb-2 text-sm">
+                  {notes.map((n) => (
+                    <li key={n.k} className="break-words">
+                      {childText("bubbles", n)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
+      ) : (
+        COLLS[kind].map((c) => {
+          const list = [...(snap.children?.[c.key] ?? [])].sort(c.key === "places" ? byName : byPos);
+          if (list.length === 0) return null;
+          return (
+            <div key={c.key} className="space-y-1">
+              <h4 className="text-sm font-semibold">
+                {c.label} ({list.length})
+              </h4>
+              <ul className="max-h-[50dvh] space-y-1 overflow-y-auto text-sm">
+                {list.map((x) => (
+                  <li key={x.k} className="break-words rounded-lg bg-gray-50 px-2 py-1 dark:bg-zinc-800/60">
+                    {childText(c.key, x)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })
+      )}
     </div>
   );
 }

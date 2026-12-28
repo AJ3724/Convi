@@ -24,7 +24,26 @@ import {
 } from "@/lib/snr/client";
 import { KIND_ICON, KIND_LABEL, itemHref } from "@/lib/snr/kinds";
 
-type Sub = "received" | "sent" | "linked" | "settings";
+export type SnrView = "received" | "sent" | "linked" | "settings";
+
+// The overview behind the Received, Sent and Linked tabs (one cached request for all of them)
+export function useSnrOverview(enabled = true) {
+  return useCachedQuery<SnrOverview>(enabled ? "snr:overview" : null, async () => {
+    const r = await snr.overview();
+    if (r.error) return { data: null, error: r.error };
+    if (!r.data) return { data: null, error: "Your account can't use copies right now." };
+    return { data: r.data, error: null };
+  });
+}
+
+// Tab counts: things waiting for me (muted people don't count), answers I haven't seen, links
+export function snrCounts(d: SnrOverview | null | undefined) {
+  return {
+    received: (d?.received.filter((r) => !r.muted).length ?? 0) + (d?.proposals.filter((p) => !p.muted).length ?? 0),
+    sent: d?.sent.filter((s) => s.unseen).length ?? 0,
+    linked: d?.links.length ?? 0,
+  };
+}
 
 // One on/off setting (indigo, so it doesn't look like the teal live-access switches)
 function Toggle({
@@ -68,39 +87,25 @@ function Toggle({
 
 const when = (at: string) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
 
-// The "Send & review" tab of the Sharing page: copies people sent me, changes to review,
-// what I sent, my linked items and my receiving settings.
-export default function SendReview() {
+// Copies ("Send a copy") on the Sharing page, one view per tab: Received (copies sent to
+// me, changes to review), Sent, Linked (my linked copies) and the receiving settings.
+export default function SendReview({ view: sub }: { view: SnrView }) {
   const dialogs = useDialogs();
   const toast = useToast();
-  const [sub, setSub] = useState<Sub>("received");
   const [busy, setBusy] = useState("");
   const [changes, setChanges] = useState<LinkInfo | null>(null);
-  const q = useCachedQuery<SnrOverview>("snr:overview", async () => {
-    const r = await snr.overview();
-    if (r.error) return { data: null, error: r.error };
-    if (!r.data) return { data: null, error: "Your account can't use Send & review right now." };
-    return { data: r.data, error: null };
-  });
+  const q = useSnrOverview();
   const d = q.data;
   const reload = () => {
     clearSnrCache();
     q.reload();
   };
 
-  const unseen = d?.sent.filter((s) => s.unseen).length ?? 0;
+  const unseen = snrCounts(d).sent;
   useEffect(() => {
     if (sub !== "sent" || unseen === 0) return;
     api("/api/snr/seen", { method: "POST" }).then((r) => r.ok && clearSnrCache());
   }, [sub, unseen]);
-
-  const waiting = (d?.received.filter((r) => !r.muted).length ?? 0) + (d?.proposals.filter((p) => !p.muted).length ?? 0);
-  const subs: { id: Sub; label: string; count?: number }[] = [
-    { id: "received", label: "Received", count: waiting },
-    { id: "sent", label: "Sent", count: unseen },
-    { id: "linked", label: "Linked", count: d?.links.length },
-    { id: "settings", label: "Settings" },
-  ];
 
   async function withdraw(s: SentItem) {
     const ok = await dialogs.confirm({
@@ -151,7 +156,7 @@ export default function SendReview() {
   if (q.error) {
     return (
       <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-        {isSnrMigrationMsg(q.error) ? q.error : `Could not load Send & review: ${q.error}`}
+        {isSnrMigrationMsg(q.error) ? q.error : `Could not load your copies: ${q.error}`}
       </p>
     );
   }
@@ -159,33 +164,10 @@ export default function SendReview() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">
-        Send someone a copy of an item: they get their own version to change, and you can send each other changes to
-        review. Nobody sees your real screens through this; for that, use My access settings.
-      </p>
-
-      <div role="tablist" aria-label="Send & review" className="flex flex-wrap gap-2">
-        {subs.map((s) => (
-          <button
-            key={s.id}
-            role="tab"
-            aria-selected={sub === s.id}
-            onClick={() => setSub(s.id)}
-            className={cx(
-              "inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-sm",
-              sub === s.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-400 dark:border-gray-600"
-            )}
-          >
-            {s.label}
-            {s.count ? <span className="rounded-full bg-white/20 px-1.5 text-xs">{s.count}</span> : null}
-          </button>
-        ))}
-      </div>
-
       {sub === "received" && (
         <div className="space-y-4">
           <section className="space-y-2" aria-labelledby="snr-changes">
-            <h3 id="snr-changes" className="font-semibold">Change proposals</h3>
+            <h3 id="snr-changes" className="font-semibold">Changes to review</h3>
             {d.proposals.length === 0 ? (
               <p className="text-sm text-muted">No changes waiting for your review.</p>
             ) : (
@@ -213,10 +195,11 @@ export default function SendReview() {
           </section>
 
           <section className="space-y-2" aria-labelledby="snr-received">
-            <h3 id="snr-received" className="font-semibold">Sent to you</h3>
+            <h3 id="snr-received" className="font-semibold">Copies sent to you</h3>
             {d.received.length === 0 ? (
               <EmptyState icon="📭" title="Nothing waiting.">
-                When someone you&apos;re connected with sends you an item, it shows here. You choose whether to keep a copy.
+                When someone you&apos;re connected with sends you a copy (a folder, a notes book, a map…), it shows here. You
+                choose whether to keep it.
               </EmptyState>
             ) : (
               <ul className="space-y-2">
@@ -248,7 +231,8 @@ export default function SendReview() {
         <section className="space-y-2" aria-label="Sent">
           {d.sent.length === 0 ? (
             <EmptyState icon="📨" title="You haven't sent anything yet.">
-              Use “📨 Send to…” on an email person, contact, place, hot location, notes page or saved map.
+              Use “📤 Share with a person” above and choose “Send a copy”, or “📨 Send a copy” on a folder, notes book or
+              saved map.
             </EmptyState>
           ) : (
             <ul className="space-y-2">
@@ -293,7 +277,8 @@ export default function SendReview() {
         <section className="space-y-2" aria-label="Linked items">
           {d.links.length === 0 ? (
             <EmptyState icon="🔗" title="No linked items.">
-              When someone accepts an item you sent (or you accept one), the two copies are linked here.
+              When someone accepts a copy you sent (or you accept one), the two copies are linked here. Each of you
+              changes your own, and you can send each other your changes to review.
             </EmptyState>
           ) : (
             <ul className="space-y-2">
@@ -304,7 +289,7 @@ export default function SendReview() {
                   </p>
                   <p className="text-sm text-muted">{linkText(l)}</p>
                   <div className="flex flex-wrap gap-2">
-                    <ButtonLink href={itemHref(l.kind, l.item_id, l.parent_id)}>Open</ButtonLink>
+                    <ButtonLink href={itemHref(l.kind, l.item_id, l.parent_id, l.scope)}>Open</ButtonLink>
                     {l.changed && (
                       <Button variant="primary" onClick={() => setChanges(l)}>
                         ✏️ Send my changes

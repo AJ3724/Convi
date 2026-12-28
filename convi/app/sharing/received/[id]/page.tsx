@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { createClient } from "@/lib/supabase/client";
 import { UUID_RE } from "@/lib/sharing/kinds";
-import { KIND_ICON, KIND_LABEL, THIRD_PARTY_WARNING, isThirdParty, itemHref } from "@/lib/snr/kinds";
+import { KIND_ICON, KIND_LABEL, THIRD_PARTY_WARNING, isContainer, isThirdParty, itemHref } from "@/lib/snr/kinds";
 import { STATUS_LABEL, STATUS_TONE, clearSnrCache, daysLeft, snr, type TransferView } from "@/lib/snr/client";
 
 type Parent = { id: string; name: string };
@@ -84,10 +84,10 @@ export default function ReceivedPage() {
     clearSnrCache();
     if (!accept) {
       toast.success("Declined.");
-      return router.push("/sharing?tab=send");
+      return router.push("/sharing?tab=received");
     }
     toast.success(res.data.linked ? `Added to your account, linked with ${t.from_name}.` : "Added to your account.");
-    router.push(res.data.itemId ? itemHref(t.kind, res.data.itemId, res.data.parentId) : "/sharing?tab=send");
+    router.push(res.data.itemId ? itemHref(t.kind, res.data.itemId, res.data.parentId) : "/sharing?tab=received");
   }
 
   if (me.acting) {
@@ -101,7 +101,7 @@ export default function ReceivedPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="📨 Received" back="/sharing?tab=send" />
+      <PageHeader title="📨 Received" back="/sharing?tab=received" />
       {!loaded && <ListSkeleton rows={2} className="h-24" />}
       {error && <ErrorText>{error}</ErrorText>}
       {loaded && !error && !t && <EmptyState icon="🔍" title="This doesn't exist or isn't yours to see." />}
@@ -145,8 +145,18 @@ export default function ReceivedPage() {
             <section className="space-y-3">
               <p className="text-sm text-muted">
                 Accepting adds your own copy. You can change it freely; {t.from_name}&apos;s stays as it is. The copies stay linked
-                so you can send each other changes to review, or unlink them any time.
+                so you can send each other your changes to review (“Send my changes”), or unlink them any time.
               </p>
+              {isContainer(t.kind) && (
+                <p className="rounded-lg bg-gray-50 p-2 text-sm dark:bg-zinc-800">
+                  {t.kind === "folder" ? "📁" : "📘"} It becomes a new {t.kind === "folder" ? "folder" : "notes book"} “{title}” in
+                  your {t.kind === "folder" ? "Folders" : "Notes"}
+                  {t.kind === "folder"
+                    ? `, with its ${t.snapshot.children?.places?.length ?? 0} place${t.snapshot.children?.places?.length === 1 ? "" : "s"}`
+                    : `, with its ${t.snapshot.children?.pages?.length ?? 0} page${t.snapshot.children?.pages?.length === 1 ? "" : "s"}`}
+                  .
+                </p>
+              )}
               {t.kind === "place" && (
                 <SelectField label="Keep it in" value={parent} onChange={(e) => setParent(e.target.value)}>
                   <option value="">📍 Single locations</option>

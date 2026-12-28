@@ -11,7 +11,7 @@ import DiffView from "@/components/snr/DiffView";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { dropMapDraft } from "@/lib/places";
-import { diff } from "@/lib/snr/diff";
+import { diff, summary } from "@/lib/snr/diff";
 import { clearSnrCache, snr, type History, type Version } from "@/lib/snr/client";
 import type { Kind } from "@/lib/snr/kinds";
 
@@ -58,10 +58,14 @@ export default function HistorySheet({
 
   async function restore(v: Version) {
     if (!data) return;
-    const n = diff(kind, data.current, v.snapshot).length;
+    const changes = diff(kind, data.current, v.snapshot);
+    const back = changes.filter((c) => c.type === "added").length; // deleted since: they come back
+    const gone = changes.filter((c) => c.type === "removed").length; // added since: they go
     const ok = await dialogs.confirm({
       title: "Restore this version?",
-      message: `“${title}” goes back to how it was on ${new Date(v.created_at).toLocaleString()} (${n} difference${n === 1 ? "" : "s"}). The current version is kept in the history, so you can undo this.`,
+      message: `“${title}” goes back to how it was on ${new Date(v.created_at).toLocaleString()}: ${summary(kind, changes)}.${
+        back ? ` ${back} deleted item${back === 1 ? " comes" : "s come"} back.` : ""
+      }${gone ? ` ${gone} item${gone === 1 ? "" : "s"} added since ${gone === 1 ? "is" : "are"} removed.` : ""} The current version is kept in the history, so you can undo this.`,
       confirmLabel: "Restore",
     });
     if (!ok) return;
@@ -106,7 +110,13 @@ export default function HistorySheet({
                   </Button>
                 </div>
                 {open === v.id && (
-                  <DiffView kind={kind} changes={changes} showMine={false} labels={{ base: "Now", mine: "Now", proposed: "This version" }} />
+                  <DiffView
+                    kind={kind}
+                    changes={changes}
+                    showMine={false}
+                    snaps={[v.snapshot, data.current]}
+                    labels={{ base: "Now", mine: "Now", proposed: "This version" }}
+                  />
                 )}
               </li>
             );
