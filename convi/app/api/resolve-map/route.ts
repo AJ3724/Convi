@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isMissingRelation } from "@/lib/auth/roles";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,14 @@ export async function GET(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data: p, error: pErr } = await supabase
+    .from("profiles")
+    .select("disabled")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (p?.disabled || (pErr && !isMissingRelation(pErr))) {
+    return NextResponse.json({ error: "Not allowed" }, { status: 403 });
+  }
 
   let current: URL;
   try {

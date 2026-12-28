@@ -1,112 +1,118 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { cardClass, pageClass } from "@/components/ui/styles";
 
 type PageRow = { id: string; title: string; updated_at: string };
-
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+type Data = { title: string | null; pages: PageRow[] };
 
 export default function BookPage() {
   const { bookId } = useParams<{ bookId: string }>();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const [bookTitle, setBookTitle] = useState("");
-  const [pages, setPages] = useState<PageRow[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [title, setTitle] = useState("");
-  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    const { data: book } = await supabase
-      .from("books")
-      .select("title")
-      .eq("id", bookId)
-      .single();
-    setBookTitle(book?.title ?? "");
-
-    const { data, error } = await supabase
-      .from("pages")
-      .select("id, title, updated_at")
-      .eq("book_id", bookId)
-      .order("position")
-      .order("created_at");
-    if (error) setError(error.message);
-    else setPages(data ?? []);
-  }, [supabase, bookId]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+  const q = useCachedQuery<Data>(`notes:book:${bookId}`, async () => {
+    const [b, p] = await Promise.all([
+      supabase.from("books").select("title").eq("id", bookId).maybeSingle(),
+      supabase
+        .from("pages")
+        .select("id, title, updated_at")
+        .eq("book_id", bookId)
+        .order("position")
+        .order("created_at"),
+    ]);
+    const error = b.error ?? p.error;
+    if (error) return { data: null, error: error.message };
+    return { data: { title: b.data?.title ?? null, pages: (p.data ?? []) as PageRow[] }, error: null };
+  });
+  const pages = q.data?.pages ?? [];
 
   async function addPage(e: React.FormEvent) {
     e.preventDefault();
+    setBusy(true);
     const { data, error } = await supabase
       .from("pages")
-      .insert({
-        book_id: bookId,
-        title: title.trim() || "Untitled",
-        position: pages.length,
-      })
+      .insert({ book_id: bookId, title: title.trim() || "Untitled", position: pages.length })
       .select("id")
       .single();
-    if (error || !data) return setError(error?.message ?? "Could not create page");
+    if (error || !data) {
+      setBusy(false);
+      return toast.error(error?.message ?? "Could not create the page.");
+    }
     router.push(`/notes/${bookId}/${data.id}`);
   }
 
   async function removePage(p: PageRow) {
-    if (!confirm(`Delete page "${p.title}"?`)) return;
-    await supabase.from("pages").delete().eq("id", p.id);
-    load();
+    const ok = await dialogs.confirm({ title: `Delete page "${p.title}"?`, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    const { error } = await supabase.from("pages").delete().eq("id", p.id);
+    if (error) return toast.error(error.message);
+    q.mutate((d) => ({ ...d, pages: d.pages.filter((x) => x.id !== p.id) }));
+    toast.success("Page deleted.");
+  }
+
+  if (q.data && q.data.title === null) {
+    return (
+      <main className={pageClass}>
+        <PageHeader title="Book not found" back="/notes" />
+        <EmptyState icon="📖" title="This book doesn't exist or was deleted." action={<ButtonLink href="/notes">Back to Notes</ButtonLink>} />
+      </main>
+    );
   }
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">
-          📖 {bookTitle}
-        </h1>
-        <Link href="/notes" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title={q.data ? `📖 ${q.data.title}` : "…"} back="/notes" />
 
-      <form onSubmit={addPage} className="flex gap-2">
-        <input
-          className={`${input} min-w-0 flex-1`}
+      <form onSubmit={addPage} className="flex items-end gap-2">
+        <TextField
+          label="New page title"
+          hideLabel
+          className="min-w-0 flex-1"
           placeholder="New page title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
-        <button className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 font-medium text-white">
+        <Button type="submit" variant="primary" className="shrink-0" loading={busy}>
           + Add
-        </button>
+        </Button>
       </form>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{q.error}</ErrorText>
 
-      <ul className="space-y-3">
-        {pages.map((p) => (
-          <li
-            key={p.id}
-            className="flex items-center gap-2 rounded-2xl border border-gray-300 dark:border-gray-700 p-3 pl-4"
-          >
-            <Link href={`/notes/${bookId}/${p.id}`} className="min-w-0 flex-1">
-              <p className="truncate font-semibold">📄 {p.title}</p>
-              <p className="text-xs text-gray-500">
-                Updated {new Date(p.updated_at).toLocaleString()}
-              </p>
-            </Link>
-            <button className={`${btn} text-red-500`} onClick={() => removePage(p)}>
-              Delete
-            </button>
-          </li>
-        ))}
-        {pages.length === 0 && <p className="text-gray-500">No pages yet.</p>}
-      </ul>
+      {q.loading ? (
+        <ListSkeleton rows={4} className="h-16" />
+      ) : pages.length === 0 ? (
+        !q.error && <EmptyState icon="📄" title="No pages yet">Add a page above to start writing.</EmptyState>
+      ) : (
+        <ul className="space-y-3">
+          {pages.map((p) => (
+            <li key={p.id} className={`${cardClass} flex items-center gap-2 p-3 pl-4`}>
+              <Link href={`/notes/${bookId}/${p.id}`} className="min-h-11 min-w-0 flex-1">
+                <p className="truncate font-semibold">📄 {p.title}</p>
+                <p className="text-xs text-muted">Updated {new Date(p.updated_at).toLocaleString()}</p>
+              </Link>
+              <Button variant="danger" onClick={() => removePage(p)} aria-label={`Delete page ${p.title}`}>
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }

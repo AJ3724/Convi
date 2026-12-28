@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { Sheet } from "@/components/ui/Sheet";
+import { buttonClass } from "@/components/ui/styles";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import { SINGLE_LABEL, copyText, googlePinUrl, placeHref } from "@/lib/places";
 
@@ -38,8 +40,7 @@ type Props = {
   onClose: () => void;
 };
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
+const btn = buttonClass("secondary");
 
 function Row({ icon, children }: { icon: string; children: React.ReactNode }) {
   return (
@@ -56,12 +57,6 @@ function Row({ icon, children }: { icon: string; children: React.ReactNode }) {
 export default function StopInfoSheet({ stop, number, info, status, onClose }: Props) {
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const coords = `${stop.lat.toFixed(6)}, ${stop.lng.toFixed(6)}`;
   const place = info?.kind === "place" ? info : null;
   const hot = info?.kind === "hot" ? info : null;
@@ -75,47 +70,32 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
   }
 
   return (
-    <div className="fixed inset-0 z-[1000] flex items-end justify-center sm:items-center sm:p-4">
-      <button
-        type="button"
-        aria-label="Close details"
-        className="absolute inset-0 bg-black/40"
-        onClick={onClose}
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Details for ${title}`}
-        className="relative max-h-[80dvh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl dark:bg-zinc-900 sm:rounded-2xl"
-      >
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-gray-500">Stop {number}</p>
-            <h2 className="break-words text-lg font-semibold">{title}</h2>
-            {stop.label && info && stop.label !== info.name && (
-              <p className="break-words text-sm text-gray-500">Label on this map: {stop.label}</p>
-            )}
-          </div>
-          <button type="button" className={`${btn} min-w-11 px-0`} onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
-
+    <Sheet
+      open
+      onClose={onClose}
+      title={title}
+      description={
+        <>
+          Stop {number}
+          {stop.label && info && stop.label !== info.name && <> · Label on this map: {stop.label}</>}
+        </>
+      }
+    >
         <div className="space-y-1.5">
           {stop.itemKey && status === "loading" && (
-            <p className="text-sm text-gray-500">Loading details...</p>
+            <p className="text-sm text-muted">Loading details...</p>
           )}
           {stop.itemKey && status === "error" && !info && (
-            <p className="text-sm text-amber-600">Couldn&apos;t load the saved details right now.</p>
+            <p className="text-sm text-amber-700 dark:text-amber-400">Couldn&apos;t load the saved details right now.</p>
           )}
           {gone && (
-            <p className="text-sm text-amber-600">
+            <p className="text-sm text-amber-700 dark:text-amber-400">
               This saved location no longer exists (it was deleted or moved out of your account).
               You can still open it in Google Maps by its coordinates.
             </p>
           )}
           {!stop.itemKey && (
-            <p className="text-sm text-gray-500">Added by link or coordinates. Not a saved location.</p>
+            <p className="text-sm text-muted">Added by link or coordinates. Not a saved location.</p>
           )}
 
           {place && (
@@ -141,7 +121,7 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
               {hot.city && <Row icon="🏙">{hot.city}</Row>}
             </>
           )}
-          <p className="font-mono text-sm text-gray-500">{coords}</p>
+          <p className="font-mono text-sm text-muted">{coords}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -175,7 +155,6 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
             {copied ? "Copied ✓" : "📋 Copy coords"}
           </button>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

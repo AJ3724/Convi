@@ -1,12 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
+import PageHeader from "@/components/PageHeader";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { TextField } from "@/components/ui/Field";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { chipClass, pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import { dataOwnerId, useMe } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -25,12 +33,6 @@ type Row = PlaceWithFolder;
 const keyOf = (c: string | null) => (c ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 const NONE = "__none__";
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
-const chip =
-  "inline-flex min-h-9 items-center rounded-full border px-3 text-sm whitespace-nowrap";
 
 export default function DistrictPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -42,27 +44,23 @@ export default function DistrictPage() {
   const unknown = !isUnassigned && !district;
   const title = isUnassigned ? "No district yet" : district ?? "";
 
-  const [places, setPlaces] = useState<Row[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
+  const me = useMe();
   const [search, setSearch] = useState("");
   const [cad, setCad] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
 
-  const load = useCallback(async () => {
-    if (unknown) return;
+  const pq = useCachedQuery<Row[]>(unknown ? null : `places:district:${slug}`, async () => {
     let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(id, name)`);
     query = district ? query.eq("district", district) : query.is("district", null);
     const { data, error } = await query;
-    if (error) setError(dbError(error.message));
-    else setPlaces((data ?? []) as unknown as Row[]);
-    setLoaded(true);
-  }, [supabase, district, unknown]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: dbError(error.message) } : { data: (data ?? []) as unknown as Row[], error: null };
+  });
+  const places = useMemo(() => pq.data ?? [], [pq.data]);
+  const load = pq.reload;
+  const loaded = !pq.loading;
 
   async function savePlace(p: Place, v: PlaceFormValues): Promise<string | null> {
     const { row, error } = await preparePlace(v);
@@ -70,6 +68,7 @@ export default function DistrictPage() {
     const { error: dbErr } = await supabase.from("places").update(row).eq("id", p.id);
     if (dbErr) return dbError(dbErr.message);
     setOpenId(null);
+    toast.success("Changes saved.");
     load();
     return null;
   }
@@ -112,43 +111,44 @@ export default function DistrictPage() {
 
   const mappable = shown.filter(hasCoords).length;
 
-  function drawMap() {
+  async function drawMap() {
     setError("");
-    const r = sendToMapBuilder(shown, title);
+    const owner = dataOwnerId(me);
+    if (!owner) return;
+    const r = await sendToMapBuilder(shown, title, {
+      ownerId: owner,
+      confirm: (message) => dialogs.confirm({ title: "Replace your unsaved map?", message, confirmLabel: "Replace" }),
+    });
     if (r.status === "ok") router.push("/map");
     else if (r.status === "error") setError(r.error ?? "Could not open the map.");
   }
 
   if (unknown) {
     return (
-      <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-        <p>District not found.</p>
-        <Link href="/folders" className={btn}>Back to Folders</Link>
+      <main className={pageClass}>
+        <PageHeader title="District not found" back="/folders" />
+        <EmptyState icon="🏙" title="There's no district at this address." action={<ButtonLink href="/folders">Back to Folders</ButtonLink>} />
       </main>
     );
   }
 
-  const chipOn = "border-indigo-600 bg-indigo-600 text-white";
-  const chipOff = "border-gray-400";
-
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 truncate text-2xl font-bold sm:text-3xl">🏙 {title}</h1>
-        <Link href="/folders" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title={`🏙 ${title}`} back="/folders" />
 
       {isUnassigned && (
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-muted">
           These locations were saved before districts existed. Tap one, then ✏️ Edit to choose its
           district and cadaster. It will move to the right district automatically.
         </p>
       )}
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{pq.error || error}</ErrorText>
 
-      <input
-        className={input}
+      <TextField
+        label="Search places"
+        hideLabel
+        type="search"
         placeholder="Search cadaster, phone or name"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
@@ -156,16 +156,14 @@ export default function DistrictPage() {
 
       {cadasters.length > 1 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-          <button
-            className={`${chip} ${cad === "all" ? chipOn : chipOff}`}
-            onClick={() => setCad("all")}
-          >
+          <button className={chipClass(cad === "all")} aria-pressed={cad === "all"} onClick={() => setCad("all")}>
             All ({places.length})
           </button>
           {cadasters.map((c) => (
             <button
               key={c.key}
-              className={`${chip} ${cad === c.key ? chipOn : chipOff}`}
+              className={chipClass(cad === c.key)}
+              aria-pressed={cad === c.key}
               onClick={() => setCad(c.key)}
             >
               {c.label} ({c.count})
@@ -175,18 +173,16 @@ export default function DistrictPage() {
       )}
 
       {places.length > 0 && (
-        <button
-          className={`${btn} w-full disabled:opacity-50`}
-          onClick={drawMap}
-          disabled={mappable === 0}
-        >
+        <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
           🗺 Draw map of {search.trim() || cad !== "all" ? "these" : "all"} ({mappable})
-        </button>
+        </Button>
       )}
+
+      {pq.loading && <ListSkeleton rows={4} />}
 
       {groups.map((g) => (
         <section key={g.key} className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
             {g.label} ({g.items.length})
           </h2>
           <ul className="space-y-3">
@@ -206,14 +202,20 @@ export default function DistrictPage() {
         </section>
       ))}
 
-      {loaded && shown.length === 0 && (
-        <p className="text-gray-500">
-          {places.length === 0
-            ? isUnassigned
-              ? "Nothing left to sort."
-              : "No locations in this district yet. Add one from a folder or Single locations and choose this district."
-            : "No locations match your search."}
-        </p>
+      {loaded && shown.length === 0 && !pq.error && (
+        <EmptyState
+          icon="🏙"
+          title={
+            places.length === 0
+              ? isUnassigned
+                ? "Nothing left to sort."
+                : "No locations in this district yet"
+              : "No locations match your search."
+          }
+          action={
+            places.length === 0 && !isUnassigned ? <ButtonLink href="/folders/single">📍 Add a single location</ButtonLink> : undefined
+          }
+        />
       )}
     </main>
   );

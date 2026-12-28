@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import PlaceForm from "@/components/PlaceForm";
+import { buttonClass } from "@/components/ui/styles";
 import {
   SINGLE_LABEL,
   coordText,
@@ -18,8 +19,7 @@ import {
   type PlaceWithFolder,
 } from "@/lib/places";
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
+const btn = buttonClass("secondary");
 
 type Props = {
   place: PlaceWithFolder;
@@ -83,25 +83,25 @@ export default function PlaceCard({
         <span className="block min-w-0 flex-1 space-y-1">
           <span className="block break-words font-semibold">{p.name}</span>
           {p.destination && (
-            <span className="block break-words text-sm text-gray-500">🎯 {p.destination}</span>
+            <span className="block break-words text-sm text-muted">🎯 {p.destination}</span>
           )}
           {showCadaster && (
-            <span className="block break-words text-sm text-gray-500">
+            <span className="block break-words text-sm text-muted">
               {p.cadaster
                 ? `📍 ${p.cadaster}${p.district ? ` · ${p.district}` : ""}`
                 : "📍 No district yet"}
             </span>
           )}
-          {p.phone && <span className="block text-sm text-gray-500">📞 {p.phone}</span>}
+          {p.phone && <span className="block text-sm text-muted">📞 {p.phone}</span>}
           {p.description && <span className="block break-words text-sm">{p.description}</span>}
           {showFolder && (
-            <span className="block text-xs text-gray-500">
+            <span className="block text-xs text-muted">
               {folder ? `📁 ${folder.name}` : `📍 ${SINGLE_LABEL}`}
             </span>
           )}
         </span>
         <span
-          className={`shrink-0 text-gray-500 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}
           aria-hidden
         >
           ▾
@@ -121,7 +121,7 @@ export default function PlaceCard({
             />
           ) : (
             <>
-              <div className="space-y-1 text-sm text-gray-500">
+              <div className="space-y-1 text-sm text-muted">
                 {p.address && <p className="break-words">🏠 {p.address}</p>}
                 {hasCoords(p) ? (
                   <p className="font-mono">{coordText(p)}</p>
@@ -166,7 +166,7 @@ export default function PlaceCard({
                   </Link>
                 )}
                 {onDelete && (
-                  <button className={`${btn} ml-auto text-red-500`} onClick={onDelete}>
+                  <button className={`${buttonClass("danger")} ml-auto`} onClick={onDelete}>
                     Delete
                   </button>
                 )}

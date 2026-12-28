@@ -1,9 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { buttonClass, cx, inputClass } from "@/components/ui/styles";
 
 type One<T> = T | T[] | null;
 type BubbleType = "text" | "link" | "task" | "reminder";
@@ -26,10 +32,7 @@ type Bubble = {
 // PostgREST may return a 1-to-1 relation as an object or an array
 const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+const input = inputClass;
 
 const typeStyle: Record<BubbleType, string> = {
   text: "bg-indigo-100 dark:bg-indigo-950",
@@ -42,9 +45,10 @@ export default function EditorPage() {
   const { bookId, pageId } = useParams<{ bookId: string; pageId: string }>();
   const supabase = useMemo(() => createClient(), []);
 
-  const [pageTitle, setPageTitle] = useState("");
-  const [bubbles, setBubbles] = useState<Bubble[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
   const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
 
   // composer state
   const [type, setType] = useState<BubbleType>("text");
@@ -52,29 +56,35 @@ export default function EditorPage() {
   const [desc, setDesc] = useState("");
   const [when, setWhen] = useState("");
 
-  const load = useCallback(async () => {
-    const [{ data: p }, { data: b, error }] = await Promise.all([
-      supabase.from("pages").select("title").eq("id", pageId).single(),
+  const q = useCachedQuery<{ title: string | null; bubbles: Bubble[] }>(`notes:page:${pageId}`, async () => {
+    const [p, b] = await Promise.all([
+      supabase.from("pages").select("title").eq("id", pageId).maybeSingle(),
       supabase
         .from("bubbles")
         .select("*, task_details(*), reminder_details(*), link_details(*)")
         .eq("page_id", pageId)
         .order("position"),
     ]);
-    setPageTitle(p?.title ?? "");
-    if (error) setError(error.message);
-    else setBubbles((b as Bubble[]) ?? []);
-  }, [supabase, pageId]);
+    const err = p.error ?? b.error;
+    if (err) return { data: null, error: err.message };
+    return { data: { title: p.data?.title ?? null, bubbles: (b.data ?? []) as Bubble[] }, error: null };
+  });
+  const pageTitle = q.data?.title ?? "";
+  const bubbles = q.data?.bubbles ?? [];
+  const load = q.reload;
+  const setBubbles = (f: (l: Bubble[]) => Bubble[]) => q.mutate((d) => ({ ...d, bubbles: f(d.bubbles) }));
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+  // report a failed save instead of silently losing it
+  const check = (e: { message: string } | null) => {
+    if (e) toast.error(`Couldn't save: ${e.message}`);
+    return !e;
+  };
 
   async function renamePage(value: string) {
     const t = value.trim() || "Untitled";
-    setPageTitle(t);
-    await supabase.from("pages").update({ title: t }).eq("id", pageId);
+    if (t === pageTitle) return;
+    const { error } = await supabase.from("pages").update({ title: t }).eq("id", pageId);
+    if (check(error)) q.mutate((d) => ({ ...d, title: t }));
   }
 
   async function addBubble(e: React.FormEvent) {
@@ -100,12 +110,16 @@ export default function EditorPage() {
       ? Math.max(...bubbles.map((b) => b.position)) + 1
       : 0;
 
+    setAdding(true);
     const { data: b, error: bErr } = await supabase
       .from("bubbles")
       .insert({ page_id: pageId, type, content: text, position })
       .select("id")
       .single();
-    if (bErr || !b) return setError(bErr?.message ?? "Could not save bubble");
+    if (bErr || !b) {
+      setAdding(false);
+      return setError(bErr?.message ?? "Could not save bubble");
+    }
 
     let detailsError: string | undefined;
 
@@ -134,7 +148,12 @@ export default function EditorPage() {
       detailsError = error?.message;
     }
 
-    if (detailsError) setError(detailsError);
+    setAdding(false);
+    if (detailsError) {
+      // don't leave a half-saved bubble behind
+      await supabase.from("bubbles").delete().eq("id", b.id);
+      return setError(detailsError);
+    }
     setContent("");
     setDesc("");
     setWhen("");
@@ -143,43 +162,68 @@ export default function EditorPage() {
 
   async function saveText(b: Bubble, value: string) {
     if (value === b.content) return;
-    await supabase.from("bubbles").update({ content: value }).eq("id", b.id);
-    setBubbles((list) => list.map((x) => (x.id === b.id ? { ...x, content: value } : x)));
+    const { error } = await supabase.from("bubbles").update({ content: value }).eq("id", b.id);
+    if (check(error)) setBubbles((list) => list.map((x) => (x.id === b.id ? { ...x, content: value } : x)));
   }
 
   async function saveDescription(b: Bubble, value: string) {
     const v = value.trim() || null;
-    await supabase.from("link_details").update({ description: v }).eq("bubble_id", b.id);
-    load();
+    if ((one(b.link_details)?.description ?? null) === v) return;
+    const { error } = await supabase.from("link_details").update({ description: v }).eq("bubble_id", b.id);
+    if (check(error)) load();
   }
 
   async function toggleTask(b: Bubble, done: boolean) {
-    await supabase.from("task_details").update({ is_done: done }).eq("bubble_id", b.id);
-    load();
+    const { error } = await supabase.from("task_details").update({ is_done: done }).eq("bubble_id", b.id);
+    if (check(error)) load();
   }
 
   async function removeBubble(b: Bubble) {
-    await supabase.from("bubbles").delete().eq("id", b.id);
-    load();
+    const ok = await dialogs.confirm({
+      title: "Delete this bubble?",
+      message: b.content.length > 80 ? `${b.content.slice(0, 80)}…` : b.content,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("bubbles").delete().eq("id", b.id);
+    if (check(error)) setBubbles((l) => l.filter((x) => x.id !== b.id));
   }
 
   const needsDate = type === "task" || type === "reminder";
 
+  if (q.data && q.data.title === null) {
+    return (
+      <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6">
+        <PageHeader title="Page not found" back={`/notes/${bookId}`} />
+        <EmptyState
+          icon="📄"
+          title="This page doesn't exist or was deleted."
+          action={<ButtonLink href={`/notes/${bookId}`}>Back to the book</ButtonLink>}
+        />
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
-      <div className="flex-1 space-y-4 px-4 py-6 sm:px-6">
-        <div className="flex items-center gap-2">
-          <input
-            key={pageTitle}
-            defaultValue={pageTitle}
-            onBlur={(e) => renamePage(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-2xl font-bold outline-none sm:text-3xl"
-            aria-label="Page title"
-          />
-          <Link href={`/notes/${bookId}`} className={btn}>Back</Link>
-        </div>
+      <div className="flex-1 space-y-4 px-4 pt-4 pb-6 sm:px-6">
+        <PageHeader
+          back={`/notes/${bookId}`}
+          title={
+            <input
+              key={pageTitle}
+              defaultValue={pageTitle}
+              onBlur={(e) => renamePage(e.target.value)}
+              className="w-full min-h-11 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-indigo-500/40 sm:text-2xl"
+              aria-label="Page title"
+            />
+          }
+        />
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        <ErrorText>{q.error || error}</ErrorText>
+
+        {q.loading && <ListSkeleton rows={3} className="h-16" />}
 
         <ul className="space-y-3">
           {bubbles.map((b) => {
@@ -191,12 +235,15 @@ export default function EditorPage() {
               <li key={b.id} className={`rounded-2xl p-4 ${typeStyle[b.type]}`}>
                 <div className="flex items-start gap-3">
                   {b.type === "task" && (
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-6 w-6 shrink-0"
-                      checked={task?.is_done ?? false}
-                      onChange={(e) => toggleTask(b, e.target.checked)}
-                    />
+                    <label className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center">
+                      <input
+                        type="checkbox"
+                        className="h-6 w-6"
+                        checked={task?.is_done ?? false}
+                        onChange={(e) => toggleTask(b, e.target.checked)}
+                        aria-label={task?.is_done ? "Mark as not done" : "Mark as done"}
+                      />
+                    </label>
                   )}
                   {b.type === "reminder" && <span className="shrink-0">🔔</span>}
                   {b.type === "link" && link?.favicon_url && (
@@ -214,7 +261,7 @@ export default function EditorPage() {
                           className="block truncate font-medium underline"
                         >
                           {link.title ?? link.url}
-                          <span className="block truncate text-xs font-normal text-gray-500 no-underline">
+                          <span className="block truncate text-xs font-normal text-muted no-underline">
                             {link.url}
                           </span>
                         </a>
@@ -223,13 +270,15 @@ export default function EditorPage() {
                           onBlur={(e) => saveDescription(b, e.target.value)}
                           placeholder="Add a description"
                           rows={Math.max(1, (link.description ?? "").split("\n").length)}
-                          className="mt-1 w-full resize-none bg-transparent text-sm outline-none placeholder:text-gray-500"
+                          aria-label="Link description"
+                          className="mt-1 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted"
                         />
                       </>
                     ) : (
                       <textarea
                         defaultValue={b.content}
                         onBlur={(e) => saveText(b, e.target.value)}
+                        aria-label={`${b.type} text`}
                         rows={Math.max(1, b.content.split("\n").length)}
                         className={`w-full resize-none bg-transparent text-base outline-none ${
                           task?.is_done ? "line-through opacity-60" : ""
@@ -252,7 +301,7 @@ export default function EditorPage() {
 
                   <button
                     onClick={() => removeBubble(b)}
-                    className="-m-2 shrink-0 p-2 text-gray-500 hover:text-red-500"
+                    className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
                     aria-label="Delete bubble"
                   >
                     ✕
@@ -261,8 +310,8 @@ export default function EditorPage() {
               </li>
             );
           })}
-          {bubbles.length === 0 && (
-            <p className="text-gray-500">Empty page. Add your first bubble below.</p>
+          {!q.loading && bubbles.length === 0 && !q.error && (
+            <EmptyState icon="💬" title="Empty page">Add your first bubble with the box at the bottom.</EmptyState>
           )}
         </ul>
       </div>
@@ -278,9 +327,11 @@ export default function EditorPage() {
               type="button"
               key={t}
               onClick={() => setType(t)}
-              className={`${btn} w-full px-1 capitalize ${
-                type === t ? "border-indigo-600 bg-indigo-600 text-white" : ""
-              }`}
+              aria-pressed={type === t}
+              className={cx(
+                buttonClass(type === t ? "primary" : "secondary"),
+                "w-full px-1 capitalize"
+              )}
             >
               {t}
             </button>
@@ -301,6 +352,7 @@ export default function EditorPage() {
           <input
             className={input}
             placeholder="Description (optional)"
+            aria-label="Link description (optional)"
             value={desc}
             onChange={(e) => setDesc(e.target.value)}
           />
@@ -308,6 +360,7 @@ export default function EditorPage() {
 
         <div className="flex gap-2">
           <input
+            aria-label="Bubble text"
             className={`${input} min-w-0 flex-1`}
             placeholder={
               type === "link"
@@ -321,9 +374,9 @@ export default function EditorPage() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />
-          <button className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-5 font-medium text-white">
+          <Button type="submit" variant="primary" className="shrink-0 px-5" loading={adding} disabled={!content.trim()}>
             Add
-          </button>
+          </Button>
         </div>
       </form>
     </main>

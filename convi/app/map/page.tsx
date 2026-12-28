@@ -2,13 +2,18 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { dataOwnerId, useMe } from "@/lib/me";
+import PageHeader from "@/components/PageHeader";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { buttonClass, chipClass, inputClass, pageClass } from "@/components/ui/styles";
 import { coordsFromInput } from "@/lib/mapLinks";
 import { formatDuration, formatKm, googleDirectionsUrl, reverseCity } from "@/lib/geo";
 import { planTrip, type Leg } from "@/lib/routing";
 import type { MapPoint } from "@/components/RouteMap";
-import { SINGLE_LABEL, googlePinUrl } from "@/lib/places";
+import { SINGLE_LABEL, draftKeyFor, googlePinUrl, readDraft } from "@/lib/places";
 import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/StopInfoSheet";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
@@ -86,7 +91,6 @@ type HotRow = {
   longitude: number;
 };
 
-const DRAFT_KEY = "convi:map-draft:v1";
 
 const first = <T,>(x: Maybe<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
 const norm = (c: string | null) => (c ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -133,17 +137,18 @@ const mapUrlOf = (i: StopInfo | undefined) => (i?.kind === "place" ? i.mapUrl : 
 const legText = (l: Leg | null | undefined) =>
   l ? `${formatKm(l.km)}${l.sec !== null ? ` · ${formatDuration(l.sec)}` : ""}` : "";
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const smallBtn =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm disabled:opacity-40";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
-const chip =
-  "inline-flex min-h-9 items-center rounded-full border px-3 text-sm whitespace-nowrap";
+const btn = buttonClass("secondary");
+const smallBtn = buttonClass("secondary", "icon");
+const input = inputClass;
 
 export default function MapBuilderPage() {
   const supabase = useMemo(() => createClient(), []);
+  const dialogs = useDialogs();
+  const toast = useToast();
+  const me = useMe();
+  // the draft is kept per account (and per acted-as account)
+  const owner = dataOwnerId(me);
+  const [loadingItems, setLoadingItems] = useState(true);
 
   const [items, setItems] = useState<Item[]>([]);
   // live details of every saved location, by itemKey, for the stop info panel
@@ -193,6 +198,7 @@ export default function MapBuilderPage() {
         ),
       supabase.from("hot_locations").select("id, name, description, city, latitude, longitude"),
     ]);
+    setLoadingItems(false);
     if (pl.error || hl.error) {
       setInfoStatus("error");
       return setError((pl.error ?? hl.error)!.message);
@@ -287,8 +293,9 @@ export default function MapBuilderPage() {
   /* ---------- restore the unsaved draft on this device ---------- */
 
   useEffect(() => {
+    if (!owner) return;
     try {
-      const raw = localStorage.getItem(DRAFT_KEY);
+      const raw = readDraft(owner);
       if (raw) {
         const d = JSON.parse(raw) as Draft;
         if (Array.isArray(d.stops) && d.stops.length > 0) {
@@ -307,20 +314,21 @@ export default function MapBuilderPage() {
       // ignore a broken draft
     }
     setHydrated(true);
-  }, []);
+  }, [owner]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || !owner) return;
     try {
-      if (stops.length === 0 && !mapId) localStorage.removeItem(DRAFT_KEY);
+      const key = draftKeyFor(owner);
+      if (stops.length === 0 && !mapId) localStorage.removeItem(key);
       else {
         const d: Draft = { stops, labels, mode, origin, mapId, name: mapName };
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+        localStorage.setItem(key, JSON.stringify(d));
       }
     } catch {
       // storage can be unavailable (private mode); saving to the database still works
     }
-  }, [hydrated, stops, labels, mode, origin, mapId, mapName]);
+  }, [hydrated, owner, stops, labels, mode, origin, mapId, mapName]);
 
   /* ---------- city filter ---------- */
 
@@ -363,7 +371,12 @@ export default function MapBuilderPage() {
   );
 
   async function editCity(it: Item) {
-    const v = window.prompt(`City for "${it.name}" (leave empty to clear):`, it.city ?? "");
+    const v = await dialogs.prompt({
+      title: `City for "${it.name}"`,
+      label: "City",
+      message: "Leave it empty to clear the city.",
+      defaultValue: it.city ?? "",
+    });
     if (v === null) return;
     const city = v.trim() || null;
     const { error } = await supabase.from(it.table).update({ city }).eq("id", it.id);
@@ -663,16 +676,21 @@ export default function MapBuilderPage() {
     return () => clearTimeout(timer);
   }, [hydrated, mapId, mapName, payload, stops.length, supabase, loadMaps]);
 
-  function confirmReplace() {
+  async function confirmReplace() {
     const unsaved = stops.length > 0 && !mapId;
     return (
       !unsaved ||
-      window.confirm("Your current map isn't saved. Replace it? (Tap Cancel, then Save map, to keep it.)")
+      (await dialogs.confirm({
+        title: "Replace your unsaved map?",
+        message: "Your current map isn't saved. To keep it, tap Cancel, then Save map.",
+        confirmLabel: "Replace",
+        danger: true,
+      }))
     );
   }
 
-  function startNew() {
-    if (!confirmReplace()) return;
+  async function startNew() {
+    if (!(await confirmReplace())) return;
     setStops([]);
     setLabels({});
     setMode("off");
@@ -686,8 +704,8 @@ export default function MapBuilderPage() {
     lastSaved.current = null;
   }
 
-  function openMap(m: SavedMap) {
-    if (m.id !== mapId && !confirmReplace()) return;
+  async function openMap(m: SavedMap) {
+    if (m.id !== mapId && !(await confirmReplace())) return;
     const o = cleanOrigin(m.origin);
     const md: Mode = m.mode === "origin" && !o ? "off" : m.mode;
     const cleaned = (m.stops ?? []).map(cleanStop);
@@ -711,7 +729,12 @@ export default function MapBuilderPage() {
   }
 
   async function renameSaved(m: SavedMap) {
-    const v = window.prompt("Rename map:", m.name);
+    const v = await dialogs.prompt({
+      title: "Rename map",
+      label: "Map name",
+      defaultValue: m.name,
+      validate: (x) => (x.trim() ? null : "Enter a name."),
+    });
     if (v === null || !v.trim()) return;
     if (m.id === mapId) return setMapName(v.trim()); // auto-save writes it
     const { error } = await supabase.from("saved_maps").update({ name: v.trim() }).eq("id", m.id);
@@ -720,13 +743,20 @@ export default function MapBuilderPage() {
   }
 
   async function deleteSaved(m: SavedMap) {
-    if (!window.confirm(`Delete the saved map "${m.name}"?`)) return;
+    const ok = await dialogs.confirm({
+      title: `Delete "${m.name}"?`,
+      message: "The saved map is deleted. Your places are not affected.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
     const { error } = await supabase.from("saved_maps").delete().eq("id", m.id);
     if (error) return setMapsError(error.message);
     if (m.id === mapId) {
       setMapId(null);
       setSaveState("idle");
     }
+    toast.success("Map deleted.");
     loadMaps();
   }
 
@@ -749,17 +779,12 @@ export default function MapBuilderPage() {
       ? "Saved ✓ Changes save automatically."
       : "Not saved yet. It's kept on this device, but save it to open it anywhere.";
 
-  const chipOn = "border-indigo-600 bg-indigo-600 text-white";
-  const chipOff = "border-gray-400";
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">🗺 Map builder</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
-      </div>
+    <main className={`${pageClass} space-y-6`}>
+      <PageHeader title="🗺 Map builder" back="/dashboard" />
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{error}</ErrorText>
 
       {/* ===== Saved maps ===== */}
       <section className="space-y-3">
@@ -768,9 +793,9 @@ export default function MapBuilderPage() {
           <button className={btn} onClick={startNew}>+ New map</button>
         </div>
         {restored && stops.length > 0 && (
-          <p className="text-xs text-gray-500">↩ Restored your map from where you left off.</p>
+          <p className="text-xs text-muted">↩ Restored your map from where you left off.</p>
         )}
-        {mapsError && <p className="text-sm text-red-500">{mapsError}</p>}
+        <ErrorText>{mapsError}</ErrorText>
         <ul className="space-y-2">
           {maps.map((m) => (
             <li
@@ -782,7 +807,7 @@ export default function MapBuilderPage() {
                   {m.name}
                   {m.id === mapId && <span className="text-xs text-indigo-600"> · open</span>}
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted">
                   {m.stops?.length ?? 0} stops · {new Date(m.updated_at).toLocaleString()}
                 </p>
               </div>
@@ -791,7 +816,7 @@ export default function MapBuilderPage() {
                 ✏️
               </button>
               <button
-                className={`${smallBtn} text-red-500`}
+                className={buttonClass("danger", "icon")}
                 onClick={() => deleteSaved(m)}
                 aria-label="Delete map"
               >
@@ -800,7 +825,7 @@ export default function MapBuilderPage() {
             </li>
           ))}
           {maps.length === 0 && !mapsError && (
-            <p className="text-gray-500">No saved maps yet. Build one below and save it.</p>
+            <p className="text-muted">No saved maps yet. Build one below and save it.</p>
           )}
         </ul>
       </section>
@@ -811,7 +836,8 @@ export default function MapBuilderPage() {
 
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           <button
-            className={`${chip} ${cityFilter === "all" ? chipOn : chipOff}`}
+            className={chipClass(cityFilter === "all")}
+            aria-pressed={cityFilter === "all"}
             onClick={() => setCityFilter("all")}
           >
             All ({items.length})
@@ -819,7 +845,8 @@ export default function MapBuilderPage() {
           {cities.list.map((c) => (
             <button
               key={c.key}
-              className={`${chip} ${cityFilter === c.key ? chipOn : chipOff}`}
+              className={chipClass(cityFilter === c.key)}
+              aria-pressed={cityFilter === c.key}
               onClick={() => setCityFilter(c.key)}
             >
               {c.label} ({c.count})
@@ -827,7 +854,8 @@ export default function MapBuilderPage() {
           ))}
           {cities.none > 0 && (
             <button
-              className={`${chip} ${cityFilter === NONE ? chipOn : chipOff}`}
+              className={chipClass(cityFilter === NONE)}
+              aria-pressed={cityFilter === NONE}
               onClick={() => setCityFilter(NONE)}
             >
               No city ({cities.none})
@@ -836,6 +864,8 @@ export default function MapBuilderPage() {
         </div>
 
         <input
+          type="search"
+          aria-label="Search saved locations"
           className={input}
           placeholder="Search name, description, address or city"
           value={search}
@@ -857,13 +887,15 @@ export default function MapBuilderPage() {
             </button>
           )}
         </div>
-        {detectMsg && <p className="text-xs text-gray-500">{detectMsg}</p>}
+        {detectMsg && <p className="text-xs text-muted">{detectMsg}</p>}
         {hidden > 0 && (
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-muted">
             {hidden} saved place{hidden > 1 ? "s have" : " has"} no coordinates and can&apos;t be
             mapped.
           </p>
         )}
+
+        {loadingItems && items.length === 0 && <ListSkeleton rows={3} className="h-16" />}
 
         <ul className="max-h-[60dvh] space-y-2 overflow-y-auto">
           {shown.map((i) => (
@@ -881,11 +913,11 @@ export default function MapBuilderPage() {
                 <span className="block min-w-0 space-y-0.5">
                   <span className="block break-words font-medium">{i.name}</span>
                   {(i.description || i.address) && (
-                    <span className="block break-words text-sm text-gray-500">
+                    <span className="block break-words text-sm text-muted">
                       {i.description || i.address}
                     </span>
                   )}
-                  <span className="block text-xs text-gray-500">
+                  <span className="block text-xs text-muted">
                     {i.source} · 🏙 {i.city?.trim() || "no city"}
                   </span>
                 </span>
@@ -900,8 +932,8 @@ export default function MapBuilderPage() {
               </button>
             </li>
           ))}
-          {shown.length === 0 && (
-            <p className="text-gray-500">
+          {!loadingItems && shown.length === 0 && (
+            <p className="text-muted">
               {items.length === 0
                 ? "No saved locations with coordinates yet."
                 : "Nothing matches this filter."}
@@ -929,6 +961,7 @@ export default function MapBuilderPage() {
           <input
             className={input}
             placeholder="Google Maps link or coordinates"
+            aria-label="Google Maps link or coordinates"
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
             inputMode="url"
@@ -936,6 +969,7 @@ export default function MapBuilderPage() {
           <input
             className={input}
             placeholder="Label for this stop (optional)"
+            aria-label="Label for this stop (optional)"
             value={customLabel}
             onChange={(e) => setCustomLabel(e.target.value)}
           />
@@ -948,7 +982,7 @@ export default function MapBuilderPage() {
         </form>
 
         {stops.length === 0 ? (
-          <p className="text-gray-500">
+          <p className="text-muted">
             Tick locations above, or add stops by link or coordinates. You can add them in any
             order, since the best order is worked out for you.
           </p>
@@ -959,6 +993,7 @@ export default function MapBuilderPage() {
               <input
                 className={input}
                 placeholder="Map name, e.g. Zgharta run"
+                aria-label="Map name"
                 value={mapName}
                 onChange={(e) => setMapName(e.target.value)}
               />
@@ -978,7 +1013,7 @@ export default function MapBuilderPage() {
               </div>
               <p
                 className={`text-xs ${
-                  saveState === "error" ? "text-red-500" : "text-gray-500"
+                  saveState === "error" ? "text-red-600 dark:text-red-400" : "text-muted"
                 }`}
               >
                 {saveLine}
@@ -997,7 +1032,7 @@ export default function MapBuilderPage() {
                 </button>
                 {geoError && (
                   <div className="space-y-2">
-                    <p className="text-sm text-red-500">{geoError}</p>
+                    <p className="text-sm text-red-600 dark:text-red-400">{geoError}</p>
                     <button
                       className={btn}
                       onClick={() => {
@@ -1009,7 +1044,7 @@ export default function MapBuilderPage() {
                     </button>
                   </div>
                 )}
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted">
                   The stops will be ordered automatically, starting from where you are now.
                 </p>
               </div>
@@ -1030,7 +1065,7 @@ export default function MapBuilderPage() {
                     ? "🔄 Refresh my location"
                     : "📍 Start from my location"}
                 </button>
-                {geoError && <p className="text-red-500">{geoError}</p>}
+                {geoError && <p className="text-red-600 dark:text-red-400">{geoError}</p>}
               </div>
             )}
 
@@ -1069,7 +1104,7 @@ export default function MapBuilderPage() {
                     </button>
                     <div className="min-w-0 flex-1">
                       <input
-                        className="w-full min-h-10 bg-transparent text-base font-medium outline-none"
+                        className="w-full min-h-11 bg-transparent text-base font-medium outline-none"
                         value={labels[s.id] ?? ""}
                         onChange={(e) => rename(s.id, e.target.value)}
                         aria-label={`Label for stop ${i + 1}`}
@@ -1077,12 +1112,12 @@ export default function MapBuilderPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedId(s.id)}
-                        className="block text-left font-mono text-xs text-gray-500"
+                        className="block text-left font-mono text-xs text-muted"
                       >
                         {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
                       </button>
                       {lt && (
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-muted">
                           ↳ {lt} {i === 0 && eo ? "from you" : "from the previous stop"}
                         </p>
                       )}
@@ -1095,7 +1130,7 @@ export default function MapBuilderPage() {
                       ⓘ
                     </button>
                     <button
-                      className={`${smallBtn} text-red-500`}
+                      className={buttonClass("danger", "icon")}
                       onClick={() => removeStop(s.id)}
                       aria-label="Remove stop"
                     >
@@ -1115,7 +1150,7 @@ export default function MapBuilderPage() {
                 />
 
                 <div className="space-y-1 text-sm">
-                  {planning && <p className="text-gray-500">Finding the best route...</p>}
+                  {planning && <p className="text-muted">Finding the best route...</p>}
                   {showSummary && plan && (
                     <>
                       <p className="font-medium">

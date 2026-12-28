@@ -1,74 +1,122 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { hardNavigate } from "@/lib/session";
+import { TextField } from "@/components/ui/Field";
+import { Button } from "@/components/ui/Button";
+import { ErrorText } from "@/components/ui/Display";
 
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+// One message for every failure, so the page never reveals whether an email has an account
+const GENERIC = "Email or password is incorrect.";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [fails, setFails] = useState(0);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get("reason");
+    if (reason === "disabled") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once after mount
+      setNotice("This account has been disabled. Contact the administrator.");
+    }
+  }, []);
+
+  // countdown while backing off after repeated failures
+  useEffect(() => {
+    if (waitUntil <= Date.now()) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [waitUntil]);
+  const wait = Math.max(0, Math.ceil((waitUntil - now) / 1000));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (Date.now() < waitUntil) return;
     setLoading(true);
     setError("");
+    setNotice("");
 
     const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
 
     if (error) {
-      setError(error.message);
+      const n = fails + 1;
+      setFails(n);
+      if (n >= 3) {
+        const until = Date.now() + Math.min(60, 5 * 2 ** (n - 3)) * 1000;
+        setWaitUntil(until);
+        setNow(Date.now());
+      }
+      setError(/rate|too many/i.test(error.message) ? "Too many attempts. Wait a minute and try again." : GENERIC);
       setLoading(false);
       return;
     }
 
-    router.push("/dashboard");
-    router.refresh();
+    // full load: the proxy checks disabled / must-change and nothing from a previous account stays in memory
+    hardNavigate("/dashboard");
   }
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-6">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-2xl border border-gray-300 dark:border-gray-700 p-5 sm:p-6"
+        className="w-full max-w-sm space-y-4 rounded-2xl border border-gray-300 p-5 sm:p-6 dark:border-gray-700"
+        noValidate
       >
-        <h1 className="text-3xl font-bold">Convi</h1>
-        <p className="text-sm text-gray-500">Sign in to your hub</p>
+        <div>
+          <h1 className="text-3xl font-bold">Convi</h1>
+          <p className="text-sm text-muted">Sign in to your hub</p>
+        </div>
 
-        <input
+        {notice && (
+          <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            {notice}
+          </p>
+        )}
+
+        <TextField
+          label="Email"
           type="email"
           required
           autoComplete="email"
-          placeholder="Email"
+          inputMode="email"
+          autoCapitalize="none"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={input}
         />
-        <input
+        <TextField
+          label="Password"
           type="password"
           required
           autoComplete="current-password"
-          placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={input}
         />
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        <ErrorText>{error}</ErrorText>
 
-        <button
+        <Button
           type="submit"
-          disabled={loading}
-          className="min-h-12 w-full rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
+          variant="primary"
+          size="lg"
+          className="w-full"
+          loading={loading}
+          loadingText="Signing in..."
+          disabled={!email.trim() || !password || wait > 0}
         >
-          {loading ? "Signing in..." : "Sign in"}
-        </button>
+          {wait > 0 ? `Try again in ${wait}s` : "Sign in"}
+        </Button>
+
+        <p className="text-xs text-muted">
+          Forgot your password? Ask the administrator to reset it for you.
+        </p>
       </form>
     </main>
   );

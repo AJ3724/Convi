@@ -14,6 +14,7 @@ type DueRow = {
   bubbles: Maybe<{
     content: string;
     page_id: string;
+    user_id?: string;
     pages: Maybe<{ book_id: string }>;
   }>;
 };
@@ -39,33 +40,58 @@ export async function GET(request: NextRequest) {
     { auth: { persistSession: false } }
   );
 
-  const { data, error } = await admin
-    .from("reminder_details")
-    .select("bubble_id, user_id, bubbles(content, page_id, pages(book_id))")
-    .eq("is_sent", false)
-    .lte("remind_at", new Date().toISOString())
-    .limit(50);
+  const query = (cols: string) =>
+    admin
+      .from("reminder_details")
+      .select(cols)
+      .eq("is_sent", false)
+      .lte("remind_at", new Date().toISOString())
+      .limit(50);
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  // The bubble's owner is checked too, so a reminder row can never carry someone else's note
+  let checkOwner = true;
+  let res = await query("bubble_id, user_id, bubbles(content, page_id, user_id, pages(book_id))");
+  if (res.error && /user_id/i.test(res.error.message)) {
+    console.warn("bubbles.user_id not found; reminders are sent without the owner check");
+    checkOwner = false;
+    res = await query("bubble_id, user_id, bubbles(content, page_id, pages(book_id))");
+  }
+  if (res.error) {
+    return NextResponse.json({ error: res.error.message }, { status: 500 });
   }
 
-  const due = (data ?? []) as unknown as DueRow[];
+  const due = (res.data ?? []) as unknown as DueRow[];
   let sent = 0;
   let skipped = 0;
+  let rejected = 0;
+
+  // All devices of everyone due, in one query
+  const userIds = [...new Set(due.map((r) => r.user_id))];
+  const subsByUser = new Map<string, { id: string; endpoint: string; p256dh: string; auth: string }[]>();
+  if (userIds.length) {
+    const { data: allSubs, error: sErr } = await admin
+      .from("push_subscriptions")
+      .select("id, user_id, endpoint, p256dh, auth")
+      .in("user_id", userIds);
+    if (sErr) return NextResponse.json({ error: sErr.message }, { status: 500 });
+    for (const s of (allSubs ?? []) as { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }[]) {
+      subsByUser.set(s.user_id, [...(subsByUser.get(s.user_id) ?? []), s]);
+    }
+  }
 
   for (const r of due) {
-    const { data: subs } = await admin
-      .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth")
-      .eq("user_id", r.user_id);
+    const bubble = first(r.bubbles);
+    if (checkOwner && bubble && bubble.user_id !== r.user_id) {
+      rejected++; // reminder points at another user's note: never send it
+      continue;
+    }
 
-    if (!subs || subs.length === 0) {
+    const subs = subsByUser.get(r.user_id) ?? [];
+    if (subs.length === 0) {
       skipped++; // no device subscribed yet: leave unsent
       continue;
     }
 
-    const bubble = first(r.bubbles);
     const page = first(bubble?.pages ?? null);
     const url =
       bubble && page ? `/notes/${page.book_id}/${bubble.page_id}` : "/dashboard";
@@ -102,5 +128,5 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ checked: due.length, sent, skipped });
+  return NextResponse.json({ checked: due.length, sent, skipped, rejected });
 }

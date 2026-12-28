@@ -1,8 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { copyText as copyToClipboard, normalizePhone } from "@/lib/places";
+import { useCachedQuery } from "@/lib/useCachedQuery";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { useDialogs } from "@/components/ui/Dialogs";
+import { useToast } from "@/components/ui/Toast";
+import { buttonClass, cardClass, inputClass, pageClass } from "@/components/ui/styles";
 import {
   dialUrl,
   whatsappUrl,
@@ -23,19 +30,17 @@ type Person = {
 type Row = { email: string; label: string };
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const PHONE_RE = /^\+[1-9]\d{6,14}$/;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const smallBtn =
-  "inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-400 px-3 text-sm";
-const input =
-  "w-full min-h-11 rounded-lg border border-gray-300 dark:border-gray-700 bg-transparent px-3 py-2 text-base";
+const btn = buttonClass("secondary");
+const smallBtn = buttonClass("secondary");
+const input = inputClass;
 
 export default function EmailsPage() {
   const supabase = useMemo(() => createClient(), []);
-  const [people, setPeople] = useState<Person[]>([]);
+  const dialogs = useDialogs();
+  const toast = useToast();
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -58,18 +63,14 @@ export default function EmailsPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newLabel, setNewLabel] = useState("");
 
-  const load = useCallback(async () => {
+  const pq = useCachedQuery<Person[]>("emails", async () => {
     const { data, error } = await supabase
       .from("email_people")
       .select("id, name, description, phone, email_addresses(id, email, label, created_at)");
-    if (error) setError(error.message);
-    else setPeople((data as Person[]) ?? []);
-  }, [supabase]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after an await inside load(), not synchronously
-    load();
-  }, [load]);
+    return error ? { data: null, error: error.message } : { data: (data ?? []) as Person[], error: null };
+  });
+  const people = pq.data ?? [];
+  const load = pq.reload;
 
   function toggleOpen(id: string) {
     setOpenId(openId === id ? null : id);
@@ -87,10 +88,10 @@ export default function EmailsPage() {
     e.preventDefault();
     setError("");
 
-    const cleanPhone = phone.replace(/[\s()-]/g, "");
-    if (cleanPhone && !PHONE_RE.test(cleanPhone)) {
-      return setError("Phone must start with + and country code, e.g. +96171123456");
-    }
+    if (!name.trim()) return setError("Enter a name.");
+    const ph = normalizePhone(phone);
+    if (ph.error) return setError(ph.error);
+    const cleanPhone = ph.value;
 
     const filled = rows
       .map((r) => ({ email: r.email.trim(), label: r.label.trim() }))
@@ -104,6 +105,7 @@ export default function EmailsPage() {
       return setError("The same email is listed twice.");
     }
 
+    setSaving(true);
     const { data: p, error: pErr } = await supabase
       .from("email_people")
       .insert({
@@ -113,7 +115,10 @@ export default function EmailsPage() {
       })
       .select("id")
       .single();
-    if (pErr || !p) return setError(pErr?.message ?? "Could not save.");
+    if (pErr || !p) {
+      setSaving(false);
+      return setError(pErr?.message ?? "Could not save.");
+    }
 
     const { error: aErr } = await supabase.from("email_addresses").insert(
       filled.map((r) => ({
@@ -122,10 +127,12 @@ export default function EmailsPage() {
         label: r.label || null,
       }))
     );
+    setSaving(false);
     if (aErr) {
       await supabase.from("email_people").delete().eq("id", p.id);
       return setError(aErr.message);
     }
+    toast.success("Saved.");
 
     setName(""); setDescription(""); setPhone("");
     setRows([{ email: "", label: "" }]);
@@ -148,15 +155,21 @@ export default function EmailsPage() {
     if (error) return setError(error.message);
     setNewEmail("");
     setNewLabel("");
+    toast.success("Email added.");
     load();
   }
 
   async function removeEmail(p: Person, a: Addr) {
     const last = p.email_addresses.length === 1;
-    if (!confirm(last ? `Remove ${a.email}? ${p.name} will have no emails left.` : `Remove ${a.email}?`)) {
-      return;
-    }
-    await supabase.from("email_addresses").delete().eq("id", a.id);
+    const ok = await dialogs.confirm({
+      title: `Remove ${a.email}?`,
+      message: last ? `${p.name} will have no emails left.` : undefined,
+      confirmLabel: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("email_addresses").delete().eq("id", a.id);
+    if (error) return toast.error(error.message);
     load();
   }
 
@@ -170,11 +183,10 @@ export default function EmailsPage() {
 
   async function saveEdit(p: Person) {
     setError("");
-    const cleanPhone = ePhone.replace(/[\s()-]/g, "");
     if (!eName.trim()) return setError("Name can't be empty.");
-    if (cleanPhone && !PHONE_RE.test(cleanPhone)) {
-      return setError("Phone must start with + and country code, e.g. +96171123456");
-    }
+    const ph = normalizePhone(ePhone);
+    if (ph.error) return setError(ph.error);
+    const cleanPhone = ph.value;
     const { error } = await supabase
       .from("email_people")
       .update({
@@ -185,22 +197,27 @@ export default function EmailsPage() {
       .eq("id", p.id);
     if (error) return setError(error.message);
     setEditId(null);
+    toast.success("Saved.");
     load();
   }
 
   async function removePerson(p: Person) {
-    if (!confirm(`Delete ${p.name} and all their emails?`)) return;
-    await supabase.from("email_people").delete().eq("id", p.id);
+    const ok = await dialogs.confirm({
+      title: `Delete ${p.name}?`,
+      message: "All of their email addresses are deleted too.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("email_people").delete().eq("id", p.id);
+    if (error) return toast.error(error.message);
     setOpenId(null);
-    load();
+    pq.mutate((l) => l.filter((x) => x.id !== p.id));
+    toast.success("Deleted.");
   }
 
   async function copyText(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      window.prompt("Copy:", text);
-    }
+    await copyToClipboard(text);
     setCopied(key);
     setTimeout(() => setCopied(null), 1500);
   }
@@ -225,34 +242,40 @@ export default function EmailsPage() {
     .sort((a, b) => collator.compare(a.name, b.name));
 
   return (
-    <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 py-6 sm:px-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold sm:text-3xl">Emails</h1>
-        <Link href="/dashboard" className={btn}>Back</Link>
-      </div>
+    <main className={pageClass}>
+      <PageHeader title="Emails" back="/dashboard" />
 
       <div className="flex gap-2">
         <input
+          type="search"
+          aria-label="Search people and emails"
           className={`${input} min-w-0 flex-1`}
           placeholder="Search name, description, phone or email"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <button className={`${btn} shrink-0`} onClick={() => setShowForm(!showForm)}>
+        <Button
+          variant={showForm ? "secondary" : "primary"}
+          className="shrink-0"
+          onClick={() => setShowForm(!showForm)}
+          aria-expanded={showForm}
+        >
           {showForm ? "Cancel" : "+ Add"}
-        </button>
+        </Button>
       </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      <ErrorText>{pq.error || error}</ErrorText>
 
       {showForm && (
         <form
           onSubmit={addPerson}
-          className="space-y-3 rounded-2xl border border-gray-300 p-4 dark:border-gray-700"
+          className={`${cardClass} space-y-3 p-4`}
+          noValidate
         >
           <input
             className={input}
             required
+            aria-label="Name"
             placeholder="Name, e.g. Tony"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -261,6 +284,7 @@ export default function EmailsPage() {
             className={`${input} resize-none`}
             rows={2}
             placeholder="Description (optional)"
+            aria-label="Description (optional)"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
@@ -268,7 +292,8 @@ export default function EmailsPage() {
             className={input}
             type="tel"
             inputMode="tel"
-            placeholder="Phone, e.g. +96171123456"
+            placeholder="Phone, e.g. 03 123 456 or +96171123456"
+            aria-label="Phone (optional)"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
@@ -282,19 +307,22 @@ export default function EmailsPage() {
                   type="email"
                   inputMode="email"
                   placeholder="name@example.com"
+                  aria-label={`Email ${i + 1}`}
+                  autoCapitalize="none"
                   value={r.email}
                   onChange={(e) => updateRow(i, { email: e.target.value })}
                 />
                 <input
                   className={`${input} min-w-0 flex-1`}
                   placeholder="Label"
+                  aria-label={`Label for email ${i + 1}`}
                   value={r.label}
                   onChange={(e) => updateRow(i, { label: e.target.value })}
                 />
                 {rows.length > 1 && (
                   <button
                     type="button"
-                    className={`${btn} shrink-0 px-3 text-red-500`}
+                    className={`${btn} shrink-0 px-3 text-red-600 dark:text-red-400`}
                     onClick={() => setRows((list) => list.filter((_, idx) => idx !== i))}
                     aria-label="Remove this email row"
                   >
@@ -312,11 +340,13 @@ export default function EmailsPage() {
             </button>
           </div>
 
-          <button className="min-h-12 w-full rounded-lg bg-indigo-600 font-medium text-white">
+          <Button type="submit" variant="primary" size="lg" className="w-full" loading={saving} loadingText="Saving...">
             Save
-          </button>
+          </Button>
         </form>
       )}
+
+      {pq.loading && <ListSkeleton rows={4} />}
 
       <ul className="space-y-3">
         {shown.map((p) => {
@@ -344,21 +374,21 @@ export default function EmailsPage() {
                     <span className="block break-words text-sm">{p.description}</span>
                   )}
                   {p.phone && (
-                    <span className="block text-sm text-gray-500">📞 {p.phone}</span>
+                    <span className="block text-sm text-muted">📞 {p.phone}</span>
                   )}
                   {addrs.slice(0, 2).map((a) => (
-                    <span key={a.id} className="block break-all text-sm text-gray-500">
+                    <span key={a.id} className="block break-all text-sm text-muted">
                       ✉️ {a.email}
                     </span>
                   ))}
                   {addrs.length > 2 && (
-                    <span className="block text-xs text-gray-500">
+                    <span className="block text-xs text-muted">
                       +{addrs.length - 2} more
                     </span>
                   )}
                 </span>
                 <span
-                  className={`shrink-0 text-gray-500 transition-transform ${
+                  className={`shrink-0 text-muted transition-transform ${
                     open ? "rotate-180" : ""
                   }`}
                   aria-hidden
@@ -375,6 +405,7 @@ export default function EmailsPage() {
                       <input
                         className={input}
                         placeholder="Name"
+                        aria-label="Name"
                         value={eName}
                         onChange={(e) => setEName(e.target.value)}
                       />
@@ -382,6 +413,7 @@ export default function EmailsPage() {
                         className={`${input} resize-none`}
                         rows={2}
                         placeholder="Description"
+                        aria-label="Description"
                         value={eDesc}
                         onChange={(e) => setEDesc(e.target.value)}
                       />
@@ -389,7 +421,8 @@ export default function EmailsPage() {
                         className={input}
                         type="tel"
                         inputMode="tel"
-                        placeholder="Phone, e.g. +96171123456"
+                        placeholder="Phone, e.g. 03 123 456"
+                        aria-label="Phone"
                         value={ePhone}
                         onChange={(e) => setEPhone(e.target.value)}
                       />
@@ -431,10 +464,10 @@ export default function EmailsPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="break-all text-sm font-medium">{a.email}</p>
-                            {a.label && <p className="text-xs text-gray-500">{a.label}</p>}
+                            {a.label && <p className="text-xs text-muted">{a.label}</p>}
                           </div>
                           <button
-                            className="-m-2 shrink-0 p-2 text-gray-500 hover:text-red-500"
+                            className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
                             onClick={() => removeEmail(p, a)}
                             aria-label={`Remove ${a.email}`}
                           >
@@ -489,12 +522,15 @@ export default function EmailsPage() {
                         type="email"
                         inputMode="email"
                         placeholder="name@example.com"
+                        aria-label={`New email for ${p.name}`}
+                        autoCapitalize="none"
                         value={newEmail}
                         onChange={(e) => setNewEmail(e.target.value)}
                       />
                       <input
                         className={`${input} min-w-0 flex-1`}
                         placeholder="Label"
+                        aria-label="Label for the new email"
                         value={newLabel}
                         onChange={(e) => setNewLabel(e.target.value)}
                       />
@@ -513,12 +549,9 @@ export default function EmailsPage() {
                       <button className={btn} onClick={() => startEdit(p)}>
                         ✏️ Edit details
                       </button>
-                      <button
-                        className={`${btn} ml-auto text-red-500`}
-                        onClick={() => removePerson(p)}
-                      >
+                      <Button variant="danger" className="ml-auto" onClick={() => removePerson(p)}>
                         Delete
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -526,12 +559,20 @@ export default function EmailsPage() {
             </li>
           );
         })}
-        {shown.length === 0 && (
-          <p className="text-gray-500">
-            {people.length === 0 ? "No entries yet." : "Nothing matches your search."}
-          </p>
-        )}
       </ul>
+      {!pq.loading && shown.length === 0 && !pq.error && (
+        <EmptyState
+          icon="✉️"
+          title={people.length === 0 ? "No entries yet" : "Nothing matches your search."}
+          action={
+            people.length === 0 && !showForm ? (
+              <Button variant="primary" onClick={() => setShowForm(true)}>
+                + Add a person
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
     </main>
   );
 }
