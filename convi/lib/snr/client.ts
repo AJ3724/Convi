@@ -37,6 +37,7 @@ export type ReceivedProposal = {
   expires_at: string;
   my_item_id: string;
   my_parent_id: string | null;
+  my_scope?: string | null;
   muted: boolean;
 };
 
@@ -70,6 +71,7 @@ export type LinkInfo = {
   kind: Kind;
   item_id: string;
   parent_id: string | null;
+  scope?: string | null; // my single-locations list or a district folder
   title: string;
   peer_id: string;
   peer_name: string;
@@ -109,6 +111,7 @@ export type Review = {
   proposed: Snap;
   item_id: string | null;
   parent_id: string | null;
+  scope?: string | null;
   current: Snap | null;
   current_hash: string | null;
   conflict: boolean;
@@ -166,6 +169,7 @@ export const snr = {
   myLinks: (kind: Kind) => rpc<LinkInfo[]>("snr_my_links", { p_kind: kind }),
   historyItems: (kind: Kind) => rpc<Record<string, number>>("snr_history_items", { p_kind: kind }),
   badge: () => rpc<number>("snr_badge"),
+  myScopes: () => rpc<Record<string, string>>("snr_my_scopes"),
 };
 
 export const isSnrMigrationMsg = (e: string | null | undefined) => e === SNR_MIGRATION_MSG;
@@ -203,6 +207,19 @@ export function useItemStates(kind: Kind): ItemStates {
     return m;
   }, [q.data]);
   return { links, history: q.data?.history ?? {}, reload: q.reload, enabled };
+}
+
+// The id of my single-locations list or a district folder ("single" | "district:<name>"),
+// once it has been sent at least once (null before: nothing can be linked yet)
+export function useScopeId(scope: string | null): string | null {
+  const me = useMe();
+  const readOnly = useReadOnly();
+  const enabled = !!scope && me.status === "ready" && !me.acting && !readOnly;
+  const q = useCachedQuery<Record<string, string>>(enabled ? "snr:scopes" : null, async () => {
+    const r = await snr.myScopes();
+    return { data: r.data ?? {}, error: null }; // before the migration: none
+  });
+  return scope ? q.data?.[scope] ?? null : null;
 }
 
 export function daysLeft(at: string) {

@@ -1,9 +1,7 @@
 import { type NextRequest } from "next/server";
 import { UUID_RE, jsonError, jsonOk, readJson } from "@/lib/auth/server";
 import { requireSharer } from "@/lib/sharing/server";
-import { DISTRICTS } from "@/lib/areas";
-import { findCadaster } from "@/lib/areaSearch";
-import { snrRpc } from "@/lib/snr/server";
+import { addNewCadasters, snrRpc } from "@/lib/snr/server";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +33,12 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   });
   if (!r.ok) return r.response;
 
-  // a place with a cadaster that isn't in the list yet adds it to the shared list
-  const d = r.data.district;
-  const c = r.data.cadaster;
-  if (typeof d === "string" && typeof c === "string" && c.trim() && DISTRICTS.includes(d) && !findCadaster(d, c)) {
-    const { error } = await g.admin.rpc("cadaster_add", { p_actor: g.caller.id, p_district: d, p_name: c });
-    if (error) console.warn("cadaster_add after accept:", error.message);
+  // places with a cadaster that isn't in the list yet add it to the shared list
+  if (r.data.accepted === true) {
+    const pairs = Array.isArray(r.data.cadasters)
+      ? (r.data.cadasters as { district?: unknown; cadaster?: unknown }[])
+      : [{ district: r.data.district, cadaster: r.data.cadaster }];
+    await addNewCadasters(g.admin, g.caller.id, pairs);
   }
   return jsonOk({
     accepted: r.data.accepted === true,

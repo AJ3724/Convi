@@ -5,7 +5,7 @@ import { requireSharer } from "@/lib/sharing/server";
 import { SNR_MIGRATION_MSG, isKind } from "@/lib/snr/kinds";
 import { diff, merge, type Snap } from "@/lib/snr/diff";
 import { validateSnap } from "@/lib/snr/validate";
-import { snrMessage, snrRpc } from "@/lib/snr/server";
+import { addNewCadasters, sharedCadasters, snrMessage, snrRpc } from "@/lib/snr/server";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     expectedHash?: unknown;
     reminders?: unknown;
     note?: unknown;
-  }>(request, 16 * 1024);
+  }>(request, 512 * 1024);
   if (!b) return jsonError(400, "Invalid request.");
 
   if (b.action === "withdraw") {
@@ -67,31 +67,31 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   if (rev.current_hash !== b.expectedHash) return jsonError(409, snrMessage("stale"));
   const kind = rev.kind;
 
-  let target: Snap;
-  let agreed: Snap;
-  let applied: string[];
-  let complete: boolean;
+  // Accept all = every change of the proposal, applied onto my version: what I added
+  // myself since (places, pages, notes they never had) stays. Accept selected = the
+  // chosen changes only. The new common version is the base with the same changes.
+  const changes = diff(kind, rev.base, rev.proposed, rev.current);
+  const ids = new Set(changes.map((c) => c.id));
+  let chosen: Set<string>;
   if (b.mode === "all") {
-    target = rev.proposed;
-    agreed = rev.proposed;
-    applied = ["all"];
-    complete = true;
+    chosen = ids;
   } else {
-    const changes = diff(kind, rev.base, rev.proposed, rev.current);
-    const ids = new Set(changes.map((c) => c.id));
     if (!Array.isArray(b.changes) || b.changes.length === 0) return jsonError(400, snrMessage("nothing_selected"));
-    if (b.changes.length > 2000 || !b.changes.every((c) => typeof c === "string" && ids.has(c))) {
+    if (b.changes.length > 6000 || !b.changes.every((c) => typeof c === "string" && ids.has(c))) {
       return jsonError(409, snrMessage("stale"));
     }
-    const chosen = new Set(b.changes as string[]);
-    target = merge(kind, rev.current, rev.base, rev.proposed, chosen);
-    agreed = merge(kind, rev.base, rev.base, rev.proposed, chosen);
-    applied = [...chosen];
-    complete = changes.every((c) => chosen.has(c.id) || c.already);
+    chosen = new Set(b.changes as string[]);
   }
-  const vt = validateSnap(kind, target);
+  if (chosen.size === 0) return jsonError(400, snrMessage("no_changes"));
+  const target = merge(kind, rev.current, rev.base, rev.proposed, chosen);
+  const agreed = merge(kind, rev.base, rev.base, rev.proposed, chosen);
+  const complete = changes.every((c) => chosen.has(c.id) || c.already);
+  const applied = b.mode === "all" ? ["all"] : [...chosen];
+
+  const cadasters = kind === "folder" || kind === "place" ? await sharedCadasters(g.admin) : [];
+  const vt = validateSnap(kind, target, { cadasters, current: rev.current });
   if (!vt.ok) return jsonError(400, vt.error);
-  const va = validateSnap(kind, agreed);
+  const va = validateSnap(kind, agreed, { cadasters, current: rev.base });
   if (!va.ok) return jsonError(400, va.error);
 
   const r = await snrRpc(g.admin, "snr_apply", {
@@ -106,5 +106,9 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     p_arm: b.reminders === true,
   });
   if (!r.ok) return r.response;
+  if (kind === "folder" || kind === "place") {
+    const places = kind === "place" ? [vt.snap.fields] : vt.snap.children.places ?? [];
+    await addNewCadasters(g.admin, g.caller.id, places, cadasters);
+  }
   return jsonOk({ status: r.data.status, itemId: r.data.item_id, kind: r.data.kind });
 }

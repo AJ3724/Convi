@@ -1,20 +1,28 @@
 import { normalizePhone } from "@/lib/places";
-import { COLLS, FIELDS, type Kind } from "@/lib/snr/kinds";
+import { DISTRICTS } from "@/lib/areas";
+import { findCadaster, type CustomCadaster } from "@/lib/areaSearch";
+import { COLLS, FIELDS, LIMITS, bubbleLimit, maxBytes, type FieldDef, type Kind } from "@/lib/snr/kinds";
 import type { Child, Snap } from "@/lib/snr/diff";
 
 // Strict check of a version the server is about to apply: only the known fields of the
-// kind, right types, size limits; phone numbers normalized. Anything else is refused
+// kind, right types, size limits; phone numbers normalized; districts and cadasters in
+// their usual spelling; every note on a page of the same book. Anything else is refused
 // (user_id, ids, timestamps, unknown keys). The database checks again when it writes.
 
-const LIMITS: Record<string, number> = { addresses: 50, phones: 50, emails: 50, bubbles: 500, stops: 100 };
-const MAX_BYTES = 256 * 1024;
 const TEXT_MAX = 10000;
 
 type Result = { ok: true; snap: Snap } | { ok: false; error: string };
 
-function checkValue(type: string, v: unknown): boolean {
+export type ValidateOptions = {
+  cadasters?: CustomCadaster[]; // the shared cadaster list (for the usual spelling)
+  // My version now: a child that is exactly as it is there was not changed by this apply,
+  // so an old phone number or district that today's rules would refuse is kept as it is.
+  current?: Snap | null;
+};
+
+function checkValue(def: FieldDef, v: unknown): boolean {
   if (v === null || v === undefined) return true;
-  switch (type) {
+  switch (def.type) {
     case "number":
       return typeof v === "number" && Number.isFinite(v);
     case "bool":
@@ -23,16 +31,40 @@ function checkValue(type: string, v: unknown): boolean {
       return typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v));
     case "url":
       return typeof v === "string" && v.length <= 2000 && /^https?:\/\//i.test(v);
+    case "ref":
+      return typeof v === "string" && v.length <= 80;
     default:
       return typeof v === "string" && v.length <= TEXT_MAX;
   }
 }
 
-export function validateSnap(kind: Kind, input: unknown): Result {
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// Place rules (a single place's fields, or a place in a folder). Returns an error or null.
+function placeRules(p: Record<string, unknown>, opts: ValidateOptions, untouched: boolean, what: string): string | null {
+  if (typeof p.phone === "string") {
+    const ph = normalizePhone(p.phone);
+    if (ph.error) {
+      if (!untouched) return `${what}: ${ph.error}`;
+    } else p.phone = ph.value;
+  }
+  if (typeof p.district === "string" && p.district.trim()) {
+    const d = DISTRICTS.find((x) => x.toLowerCase() === (p.district as string).trim().toLowerCase());
+    if (d) p.district = d;
+    else if (!untouched) return `${what}: unknown district “${p.district}”.`;
+  }
+  if (typeof p.district === "string" && typeof p.cadaster === "string" && p.cadaster.trim()) {
+    const c = findCadaster(p.district, p.cadaster, opts.cadasters ?? []);
+    if (c) p.cadaster = c;
+  }
+  return null;
+}
+
+export function validateSnap(kind: Kind, input: unknown, opts: ValidateOptions = {}): Result {
   const fail = (error: string): Result => ({ ok: false, error });
   if (!input || typeof input !== "object" || Array.isArray(input)) return fail("Invalid content.");
   const s = input as Record<string, unknown>;
-  if (JSON.stringify(s).length > MAX_BYTES) return fail("This is too large to send.");
+  if (JSON.stringify(s).length > maxBytes(kind)) return fail("This is too large to send.");
   for (const k of Object.keys(s)) if (!["v", "kind", "fields", "children"].includes(k)) return fail(`Unknown part "${k}".`);
   if (s.kind !== kind) return fail("Wrong item type.");
   const fields = s.fields as Record<string, unknown> | undefined;
@@ -43,10 +75,13 @@ export function validateSnap(kind: Kind, input: unknown): Result {
   for (const [k, v] of Object.entries(fields)) {
     const def = known.get(k);
     if (!def) return fail(`Unknown field "${k}".`);
-    if (!checkValue(def.type, v)) return fail(`Invalid ${def.label.toLowerCase()}.`);
+    if (!checkValue(def, v)) return fail(`Invalid ${def.label.toLowerCase()}.`);
     outFields[k] = v ?? null;
   }
-  if ("phone" in outFields && typeof outFields.phone === "string") {
+  if (kind === "place") {
+    const e = placeRules(outFields, opts, sameJson(fields.phone, opts.current?.fields?.phone) && sameJson(fields.district, opts.current?.fields?.district), "This place");
+    if (e) return fail(e);
+  } else if (typeof outFields.phone === "string") {
     const ph = normalizePhone(outFields.phone);
     if (ph.error) return fail(ph.error);
     outFields.phone = ph.value;
@@ -59,8 +94,10 @@ export function validateSnap(kind: Kind, input: unknown): Result {
   for (const [ck, list] of Object.entries(children)) {
     const def = colls.get(ck);
     if (!def || !Array.isArray(list)) return fail(`Unknown part "${ck}".`);
-    if (list.length > (LIMITS[ck] ?? 50)) return fail(`Too many ${def.label.toLowerCase()}.`);
+    const limit = ck === "bubbles" ? bubbleLimit(kind) : LIMITS[ck] ?? 50;
+    if (list.length > limit) return fail(`Too many ${def.label.toLowerCase()} (at most ${limit}).`);
     const cf = new Map(def.fields.map((f) => [f.key, f]));
+    const mineNow = new Map((opts.current?.children?.[ck] ?? []).map((c) => [c.k, c]));
     const seen = new Set<string>();
     const outList: Child[] = [];
     for (const raw of list) {
@@ -73,7 +110,7 @@ export function validateSnap(kind: Kind, input: unknown): Result {
         if (k === "k") continue;
         const fd = cf.get(k);
         if (!fd) return fail(`Unknown field "${k}".`);
-        if (!checkValue(fd.type, v)) return fail(`Invalid ${fd.label.toLowerCase()}.`);
+        if (!checkValue(fd, v)) return fail(`Invalid ${fd.label.toLowerCase()}.`);
         oc[k] = v ?? null;
       }
       if (ck === "phones") {
@@ -81,9 +118,26 @@ export function validateSnap(kind: Kind, input: unknown): Result {
         if (ph.error || !ph.value) return fail(ph.error ?? "A phone number is empty.");
         oc.number = ph.value;
       }
+      if (ck === "places") {
+        if (typeof oc.name !== "string" || !oc.name.trim()) return fail("A place has no name.");
+        const untouched = sameJson(c, mineNow.get(c.k));
+        const e = placeRules(oc, opts, untouched, `“${String(oc.name).slice(0, 60)}”`);
+        if (e) return fail(e);
+      }
       outList.push(oc);
     }
     outChildren[ck] = outList;
+  }
+
+  // every reference points at a child of this version (a note's page)
+  for (const c of COLLS[kind]) {
+    for (const f of c.fields) {
+      if (f.type !== "ref" || !f.ref) continue;
+      const targets = new Set((outChildren[f.ref] ?? []).map((x) => x.k));
+      for (const x of outChildren[c.key] ?? []) {
+        if (typeof x[f.key] !== "string" || !targets.has(x[f.key] as string)) return fail(`A ${c.one} is on a ${f.label.toLowerCase()} that isn't there.`);
+      }
+    }
   }
   return { ok: true, snap: { v: 1, kind, fields: outFields, children: outChildren } };
 }

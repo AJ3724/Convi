@@ -1,4 +1,4 @@
-import { COLLS, FIELDS, type Kind } from "@/lib/snr/kinds";
+import { COLLS, FIELDS, KIND_LABEL, type Kind } from "@/lib/snr/kinds";
 
 // Versions as the database builds them: children carry an opaque link key "k"
 // (or "mine:<id>" for my own rows the other side hasn't seen yet).
@@ -42,7 +42,11 @@ function naturalKey(coll: string, c: Child): string {
     case "stops":
       return `${Number(c.lat).toFixed(5)},${Number(c.lng).toFixed(5)}`;
     case "bubbles":
-      return `${s(c.type)}:${s(c.content)}`;
+      return `${s(c.page)}:${s(c.type)}:${s(c.content)}`;
+    case "places":
+      return `${s(c.name)}|${c.latitude == null ? "" : Number(c.latitude).toFixed(5)},${c.longitude == null ? "" : Number(c.longitude).toFixed(5)}`;
+    case "pages":
+      return s(c.title);
     default:
       return c.k;
   }
@@ -108,7 +112,16 @@ export function diff(kind: Kind, base: Snap, proposed: Snap, mine?: Snap | null)
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-// "start" with the chosen changes applied (the rest of start stays as it is)
+// Children that point at another child (a note's page) and what they point at
+function refsOf(kind: Kind): { coll: string; field: string; target: string }[] {
+  const out: { coll: string; field: string; target: string }[] = [];
+  for (const c of COLLS[kind]) for (const f of c.fields) if (f.type === "ref" && f.ref) out.push({ coll: c.key, field: f.key, target: f.ref });
+  return out;
+}
+
+// "start" with the chosen changes applied (the rest of start stays as it is).
+// Afterwards every note is on a page that exists: a page it needs is taken from the
+// proposal, and notes whose page is gone (a removed page) go with it.
 export function merge(kind: Kind, start: Snap, base: Snap, proposed: Snap, chosen: Set<string>): Snap {
   const out = clone(start);
   out.fields = out.fields ?? {};
@@ -136,8 +149,72 @@ export function merge(kind: Kind, start: Snap, base: Snap, proposed: Snap, chose
     }
     out.children[coll] = list;
   }
+  for (const r of refsOf(kind)) {
+    const targets = out.children[r.target] ?? [];
+    const has = new Set(targets.map((t) => t.k));
+    const kept: Child[] = [];
+    for (const c of out.children[r.coll] ?? []) {
+      const to = c[r.field];
+      if (typeof to !== "string" || has.has(to)) {
+        kept.push(c);
+        continue;
+      }
+      const need = (proposed.children?.[r.target] ?? []).find((t) => t.k === to);
+      if (need) {
+        targets.push(clone(need));
+        has.add(to);
+        kept.push(c);
+      }
+    }
+    out.children[r.target] = targets;
+    out.children[r.coll] = kept;
+  }
   for (const c of Object.keys(out.children)) out.children[c].sort((a, b) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
   return out;
 }
 
 export const changeIds = (changes: Change[]) => changes.map((c) => c.id);
+
+// Changes that make no sense alone: a note added on a new page needs that page,
+// and removing a page removes its notes. id -> the ids that go with it.
+export function companions(kind: Kind, changes: Change[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const r of refsOf(kind)) {
+    const pageChange = new Map(changes.filter((c) => c.coll === r.target).map((c) => [c.key!, c]));
+    for (const c of changes) {
+      if (c.coll !== r.coll) continue;
+      const to = (c.proposed as Child | undefined)?.[r.field];
+      const pc = typeof to === "string" ? pageChange.get(to) : undefined;
+      if (pc?.type === "added") out.set(c.id, [...(out.get(c.id) ?? []), pc.id]);
+      const from = (c.base as Child | undefined)?.[r.field];
+      const gone = typeof from === "string" ? pageChange.get(from) : undefined;
+      if (gone?.type === "removed" && c.type === "removed") out.set(gone.id, [...(out.get(gone.id) ?? []), c.id]);
+    }
+  }
+  return out;
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// "Folder name changed · 3 places added · 2 changed · 1 removed"
+export function summary(kind: Kind, changes: Change[]): string {
+  const parts: string[] = [];
+  for (const ch of changes) {
+    if (ch.type !== "field") continue;
+    const label = FIELDS[kind].find((f) => f.key === ch.field)?.label ?? ch.field ?? "";
+    parts.push(`${label} changed`);
+  }
+  for (const c of COLLS[kind]) {
+    const of = changes.filter((x) => x.coll === c.key);
+    if (of.length === 0) continue;
+    let first = true;
+    for (const t of ["added", "changed", "removed"] as const) {
+      const k = of.filter((x) => x.type === t).length;
+      if (!k) continue;
+      parts.push(first ? `${plural(k, c.one)} ${t}` : `${k} ${t}`);
+      first = false;
+    }
+  }
+  if (parts.length === 0) return `No differences in this ${KIND_LABEL[kind].toLowerCase()}.`;
+  return parts.join(" · ");
+}

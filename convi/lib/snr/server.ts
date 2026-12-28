@@ -4,6 +4,8 @@ import { jsonError, type Caller } from "@/lib/auth/server";
 import { isMissingRelation } from "@/lib/auth/roles";
 import { pushToUser } from "@/lib/push";
 import { KIND_LABEL, SNR_MIGRATION_MSG, type Kind } from "@/lib/snr/kinds";
+import { DISTRICTS } from "@/lib/areas";
+import { findCadaster, type CustomCadaster } from "@/lib/areaSearch";
 
 const MESSAGES: Record<string, [number, string]> = {
   forbidden: [403, "You can't do that."],
@@ -22,7 +24,7 @@ const MESSAGES: Record<string, [number, string]> = {
   unlinked: [409, "These copies are no longer linked."],
   nothing_selected: [400, "Choose at least one change."],
   bad_snapshot: [400, "The content isn't valid, so nothing was changed."],
-  bad_kind: [400, "That can't be sent."],
+  bad_kind: [400, "That can't be sent yet: run supabase/migrations/20270104090000_send_and_review_containers.sql in Supabase."],
   bad_note: [400, "That note is too long."],
   bad_request: [400, "Invalid request."],
 };
@@ -65,9 +67,40 @@ export async function notify(
     await pushToUser(admin, to, {
       title: type === "transfer" ? `📨 ${from} sent you something` : `✏️ ${from} sent you changes`,
       body: `${KIND_LABEL[kind]}: ${title}`.slice(0, 140),
-      url: "/sharing?tab=send",
+      url: "/sharing?tab=received",
     });
   } catch (e) {
     console.error("push failed:", e instanceof Error ? e.message : e);
+  }
+}
+
+
+// The shared cadaster list (for the usual spelling when applying places)
+export async function sharedCadasters(admin: SupabaseClient): Promise<CustomCadaster[]> {
+  const { data, error } = await admin.from("shared_cadasters").select("id, district, name").limit(5000);
+  if (error) return []; // before the cadaster migration: the built-in list only
+  return (data ?? []) as CustomCadaster[];
+}
+
+// Places that came in with a cadaster the list doesn't know yet add it to the shared list
+export async function addNewCadasters(
+  admin: SupabaseClient,
+  actor: string,
+  pairs: { district?: unknown; cadaster?: unknown }[],
+  known?: CustomCadaster[]
+) {
+  const list = known ?? (await sharedCadasters(admin));
+  const done = new Set<string>();
+  for (const p of pairs.slice(0, 50)) {
+    const d = typeof p.district === "string" ? p.district : "";
+    const c = typeof p.cadaster === "string" ? p.cadaster.trim() : "";
+    const key = `${d}|${c.toLowerCase()}`;
+    if (!c || !DISTRICTS.includes(d) || done.has(key) || findCadaster(d, c, list)) continue;
+    done.add(key);
+    const { error } = await admin.rpc("cadaster_add", { p_actor: actor, p_district: d, p_name: c });
+    if (error) {
+      console.warn("cadaster_add:", error.message);
+      return;
+    }
   }
 }
