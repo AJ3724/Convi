@@ -45,6 +45,16 @@ export default function ChangePasswordPage() {
     hardNavigate("/dashboard");
   }
 
+  async function keep() {
+    setError("");
+    setBusy(true);
+    const r = await api<{ changed: boolean }>("/api/account/password", { method: "POST", body: { keep: true } });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    toast.success("You'll keep using the password you were given.");
+    hardNavigate("/dashboard");
+  }
+
   return (
     <main className={pageClass}>
       <PageHeader title="Change password" back={forced ? undefined : "/account"} />
@@ -55,7 +65,8 @@ export default function ChangePasswordPage() {
         <form onSubmit={submit} className="space-y-4" noValidate>
           {forced && (
             <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-              You signed in with a temporary password. Choose your own password to continue.
+              You signed in with a password set by the administrator. Choose your own password, or keep the one you
+              were given.
             </p>
           )}
 
@@ -98,6 +109,11 @@ export default function ChangePasswordPage() {
           <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy} loadingText="Saving...">
             Change password
           </Button>
+          {forced && (
+            <Button size="lg" className="w-full" onClick={keep} disabled={busy}>
+              Keep my current password
+            </Button>
+          )}
           {forced && <LogoutButton className="w-full" />}
         </form>
       )}

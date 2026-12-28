@@ -46,8 +46,9 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/profiles?user_id=eq.<their-id>" \
 
 - Two roles: **super admin** (manages accounts) and **user**. There is no admin tier.
 - The super admin creates accounts at `/admin`, with a typed or a generated password. A generated password is shown **once**. Existing passwords are never shown, stored, sent or logged.
+- **Password set by the admin:** at the next login the user can choose their own password or keep the one they were given.
 - **Disabled accounts:** disabling signs the account out everywhere. A tab that is already open is blocked within **60 seconds**, the lifetime of the status cookie.
-- **"Open as user":** the super admin can read and edit a user's data for 30 minutes, with a red banner. Every session is audited, and the user sees it under *My account → Administrator access*. Push subscriptions are never shared.
+- **"Open as user":** the super admin can read and edit a user's data, with no time limit, until they tap Exit in the red banner. Every session is audited, and the user sees it under *My account → Administrator access*. Push subscriptions are never shared.
 - **Export:** both the user and the super admin can export the user's data as a ZIP (`data.json` plus readable CSVs).
 - **Import:** super admin only. An import only adds rows; it never overwrites anything.
 - The last super admin can't be demoted, disabled or deleted, and a super admin can't demote or delete themself.

@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-type Body = { current?: unknown; next?: unknown; signOutOthers?: unknown };
+type Body = { current?: unknown; next?: unknown; signOutOthers?: unknown; keep?: unknown };
 
 // Change my own password
 export async function POST(request: NextRequest) {
@@ -17,6 +17,20 @@ export async function POST(request: NextRequest) {
   const { caller, admin } = g;
 
   const b = await readJson<Body>(request);
+
+  // Keep the password the administrator set: only clears the "must change" flag
+  if (b?.keep === true) {
+    if (!caller.profile?.must_change_password) return jsonError(400, "Nothing to confirm.");
+    const { error: kErr } = await admin
+      .from("profiles")
+      .update({ must_change_password: false })
+      .eq("user_id", caller.id);
+    if (kErr) return jsonError(500, kErr.message);
+    await audit(admin, caller.id, "self.password_kept", caller.id, {});
+    (await cookies()).delete(ACCESS_COOKIE);
+    return jsonOk({ changed: false });
+  }
+
   const next = typeof b?.next === "string" ? b.next : "";
   const current = typeof b?.current === "string" ? b.current : "";
   const err = checkPassword(next, caller.email);

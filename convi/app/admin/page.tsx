@@ -328,7 +328,7 @@ function AccountSheet({
     const ok = await dialogs.confirm({
       title: `Open ${a!.display_name || a!.email}'s account?`,
       message:
-        "You'll see and can edit their notes, contacts, folders, places and maps for 30 minutes. This is recorded in the audit log and shown to them in their account history.",
+        "You'll see and can edit their notes, contacts, folders, places and maps until you tap Exit. This is recorded in the audit log and shown to them in their account history.",
       confirmLabel: "Open their data",
     });
     if (!ok) return;

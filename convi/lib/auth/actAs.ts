@@ -3,7 +3,9 @@
 // (public.acting_for()) whether it is honoured.
 
 export const ACT_AS_COOKIE = "convi-act-as";
-export const ACT_AS_MINUTES = 30;
+// No time limit: the session lasts until the super admin taps Exit (or logs out).
+// The database still needs an expiry, so it is set far in the future.
+export const ACT_AS_FOREVER_MS = 100 * 365 * 24 * 60 * 60 * 1000;
 
 export function readActAsCookie(): string | null {
   if (typeof document === "undefined") return null;

@@ -2,7 +2,7 @@ import { type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { UUID_RE, audit, getCaller, jsonError, jsonOk, readJson, requireSuperAdmin, sameOrigin } from "@/lib/auth/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { ACT_AS_COOKIE, ACT_AS_MINUTES } from "@/lib/auth/actAs";
+import { ACT_AS_COOKIE, ACT_AS_FOREVER_MS } from "@/lib/auth/actAs";
 import { loadProfile } from "@/lib/auth/adminOps";
 
 export const dynamic = "force-dynamic";
@@ -12,10 +12,10 @@ const cookieOpts = {
   secure: process.env.NODE_ENV === "production",
   sameSite: "lax" as const,
   path: "/",
-  maxAge: ACT_AS_MINUTES * 60,
+  maxAge: 400 * 24 * 60 * 60, // browsers cap cookies at 400 days
 };
 
-// Who am I acting as right now? (null when not acting or the session expired)
+// Who am I acting as right now? (null when not acting)
 export async function GET() {
   const caller = await getCaller();
   const jar = await cookies();
@@ -46,7 +46,7 @@ export async function GET() {
   });
 }
 
-// Start (or renew) acting as a user
+// Start acting as a user
 export async function POST(request: NextRequest) {
   const g = await requireSuperAdmin(request);
   if (!g.ok) return g.response;
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
   if (!target) return jsonError(404, "Account not found.");
 
   const now = new Date();
-  const expires = new Date(now.getTime() + ACT_AS_MINUTES * 60_000).toISOString();
+  const expires = new Date(now.getTime() + ACT_AS_FOREVER_MS).toISOString();
 
   // end any other open session of mine, then open this one
   await g.admin
