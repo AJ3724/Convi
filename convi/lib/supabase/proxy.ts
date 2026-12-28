@@ -97,7 +97,20 @@ export async function updateSession(request: NextRequest) {
     return redirectTo("/account/password");
   }
 
-  if (path.startsWith("/login")) return redirectTo("/dashboard");
+  if (path.startsWith("/login")) {
+    // getClaims only checks the token itself. A session that was revoked on the server
+    // (password change, "sign out other devices", deleted account) still has a valid-looking
+    // token, and the pages (which ask the Auth server) would bounce back here forever.
+    // Ask the Auth server before leaving the login page; if the session is dead, clear it.
+    const { data: u, error: userErr } = await supabase.auth.getUser();
+    if (userErr || !u.user) {
+      await supabase.auth.signOut({ scope: "local" });
+      const res = withCookies(NextResponse.next({ request }));
+      res.cookies.delete(ACCESS_COOKIE);
+      return res;
+    }
+    return redirectTo("/dashboard");
+  }
 
   return response;
 }
