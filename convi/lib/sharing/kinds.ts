@@ -1,77 +1,70 @@
-// What can be shared, shared by the browser and the server.
+// Live screen access: the sections a person can open to others. Shared by browser and server.
 
-export const SHARE_KINDS = [
-  "book",
-  "folder",
-  "single_locations",
-  "district",
-  "saved_map",
-  "hot_locations",
-  "contacts",
-  "emails",
-] as const;
-export type ShareKind = (typeof SHARE_KINDS)[number];
-export type Permission = "view" | "edit";
+export const SECTIONS = ["folders", "maps", "emails", "hot_locations", "notes", "contacts"] as const;
+export type Section = (typeof SECTIONS)[number];
 
-export const isShareKind = (v: unknown): v is ShareKind =>
-  typeof v === "string" && (SHARE_KINDS as readonly string[]).includes(v);
+export const isSection = (v: unknown): v is Section => typeof v === "string" && (SECTIONS as readonly string[]).includes(v);
 
-// Kinds that point at one row (ref_id) or one district (ref_key)
-export const REF_KINDS: readonly ShareKind[] = ["book", "folder", "saved_map"];
-export const EDIT_KINDS: readonly ShareKind[] = ["book", "folder"];
-// Third-party personal data: a warning must be confirmed, and copying is never offered
-export const SENSITIVE_KINDS: readonly ShareKind[] = ["contacts", "emails"];
-
-export const KIND_LABEL: Record<ShareKind, string> = {
-  book: "Notes book",
-  folder: "Folder",
-  single_locations: "Single locations",
-  district: "District",
-  saved_map: "Saved map",
-  hot_locations: "Hot locations",
-  contacts: "Contacts",
+export const SECTION_LABEL: Record<Section, string> = {
+  folders: "Folders",
+  maps: "Maps",
   emails: "Emails",
+  hot_locations: "Hot locations",
+  notes: "Notes",
+  contacts: "Contacts",
 };
 
-export const KIND_ICON: Record<ShareKind, string> = {
-  book: "📒",
-  folder: "📁",
-  single_locations: "📍",
-  district: "🗂",
-  saved_map: "🗺",
-  hot_locations: "🔥",
-  contacts: "👥",
+export const SECTION_ICON: Record<Section, string> = {
+  folders: "📁",
+  maps: "🗺",
   emails: "✉️",
+  hot_locations: "🔥",
+  notes: "📒",
+  contacts: "👥",
 };
 
-// What "Can edit" means, shown in the share sheet
-export const EDIT_HELP: Partial<Record<ShareKind, string>> = {
-  book: "Can add, change and delete pages and notes in this book. Can't rename or delete the book, or add reminders.",
-  folder: "Can add, change and delete places in this folder. Can't rename or delete the folder.",
+// Where each section lives in the app (the viewing screens mirror these under /sharing/view/<owner>)
+export const SECTION_PATH: Record<Section, string> = {
+  folders: "/folders",
+  maps: "/map",
+  emails: "/emails",
+  hot_locations: "/locations",
+  notes: "/notes",
+  contacts: "/contacts",
 };
 
-export type ShareTarget = { kind: ShareKind; refId?: string | null; refKey?: string | null; title: string };
+// Third-party personal data: a warning before turning it on, and never copyable
+export const SENSITIVE_SECTIONS: readonly Section[] = ["contacts", "emails"];
+export const SENSITIVE_WARNING =
+  "These are other people's details (names, numbers, email addresses). Only share them if those people would be fine with it.";
 
-// Where a recipient opens a shared item
-export function sharedHref(kind: ShareKind, ownerId: string, refId: string | null, refKey: string | null): string {
-  switch (kind) {
-    case "book":
-      return `/notes/${refId}`;
-    case "folder":
-      return `/folders/${refId}`;
-    case "saved_map":
-      return `/shared/${ownerId}/map/${refId}`;
-    case "district":
-      return `/shared/${ownerId}/district/${encodeURIComponent(refKey ?? "")}`;
-    case "single_locations":
-      return `/shared/${ownerId}/single`;
-    case "hot_locations":
-      return `/shared/${ownerId}/locations`;
-    case "contacts":
-      return `/shared/${ownerId}/contacts`;
-    case "emails":
-      return `/shared/${ownerId}/emails`;
+export const COPY_SECTIONS: readonly Section[] = ["folders", "maps", "hot_locations", "notes"];
+
+export const sortSections = (s: readonly string[]): Section[] => SECTIONS.filter((x) => s.includes(x));
+
+export const sectionList = (s: readonly string[]) =>
+  s.length === 0 ? "nothing" : sortSections(s).map((x) => SECTION_LABEL[x]).join(", ");
+
+// Viewing paths: /sharing/view/<ownerId>/<app path>
+export const VIEW_PREFIX = "/sharing/view";
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export const UUID_RE = new RegExp(`^${UUID}$`, "i");
+
+// The section an app path belongs to (null: not viewable by others)
+export function sectionForPath(path: string): Section | null {
+  const p = path.split(/[?#]/)[0];
+  for (const s of SECTIONS) {
+    const base = SECTION_PATH[s];
+    if (p === base || p.startsWith(base + "/")) return s;
   }
+  return null;
+}
+
+// An app link while looking at someone else's screens: same screen, their data
+export function viewHref(ownerId: string, href: string): string {
+  if (href === "/dashboard" || href === "/" || href === "/sharing") return "/sharing";
+  if (!href.startsWith("/") || href.startsWith(VIEW_PREFIX)) return href;
+  return sectionForPath(href) ? `${VIEW_PREFIX}/${ownerId}${href}` : href;
 }
 
 // Invitation links: 32 random bytes, base64url, no padding
@@ -90,4 +83,4 @@ export const EXPIRY_CHOICES = [
 ] as const;
 
 export const SHARING_MIGRATION_MSG =
-  "Sharing isn't set up yet. Run supabase/migrations/20261230090000_groups_and_sharing.sql in the Supabase SQL editor.";
+  "Sharing isn't set up yet. Run supabase/migrations/20270101090000_live_screen_access.sql in the Supabase SQL editor.";

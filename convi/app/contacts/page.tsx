@@ -6,7 +6,7 @@ import { useOwnerId } from "@/lib/me";
 import { normalizePhone } from "@/lib/places";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import ShareButton from "@/components/sharing/ShareButton";
+import { useReadOnly } from "@/lib/viewing";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -53,7 +53,8 @@ export default function ContactsPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  const readOnly = useReadOnly();
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const cq = useCachedQuery<Contact[]>(owner ? "contacts" : null, async () => {
     const { data, error } = await supabase
@@ -147,7 +148,7 @@ export default function ContactsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="Contacts" back="/dashboard" actions={<ShareButton target={{ kind: "contacts", title: "Contacts" }} />} />
+      <PageHeader title="Contacts" back="/dashboard" />
 
       <div className="flex gap-2">
         <TextField
@@ -159,19 +160,21 @@ export default function ContactsPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <Button
-          variant={showForm ? "secondary" : "primary"}
-          className="shrink-0"
-          onClick={() => setShowForm(!showForm)}
-          aria-expanded={showForm}
-        >
-          {showForm ? "Cancel" : "+ Add"}
-        </Button>
+        {!readOnly && (
+          <Button
+            variant={showForm ? "secondary" : "primary"}
+            className="shrink-0"
+            onClick={() => setShowForm(!showForm)}
+            aria-expanded={showForm}
+          >
+            {showForm ? "Cancel" : "+ Add"}
+          </Button>
+        )}
       </div>
 
       <ErrorText>{cq.error}</ErrorText>
 
-      {showForm && (
+      {showForm && !readOnly && (
         <form
           onSubmit={addContact}
           className={`${cardClass} space-y-3 p-4`}
@@ -219,7 +222,8 @@ export default function ContactsPage() {
                 {c.notes && <p className="text-sm italic text-muted">{c.notes}</p>}
               </div>
               <button
-                onClick={() => toggleFavorite(c)}
+                onClick={() => !readOnly && toggleFavorite(c)}
+                disabled={readOnly}
                 aria-label={`Favorite ${c.name}`}
                 aria-pressed={c.is_favorite}
                 className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-2xl leading-none text-amber-500"
@@ -238,9 +242,11 @@ export default function ContactsPage() {
                   ✉️ Email
                 </button>
               )}
-              <Button variant="danger" className="ml-auto" onClick={() => remove(c)} aria-label={`Delete ${c.name}`}>
-                Delete
-              </Button>
+              {!readOnly && (
+                <Button variant="danger" className="ml-auto" onClick={() => remove(c)} aria-label={`Delete ${c.name}`}>
+                  Delete
+                </Button>
+              )}
             </div>
           </li>
         ))}
@@ -249,7 +255,7 @@ export default function ContactsPage() {
         <EmptyState
           icon="👤"
           title={contacts.length ? "No contact matches your search." : "No contacts yet"}
-          action={!contacts.length && !showForm ? <Button variant="primary" onClick={() => setShowForm(true)}>+ Add a contact</Button> : undefined}
+          action={!contacts.length && !showForm && !readOnly ? <Button variant="primary" onClick={() => setShowForm(true)}>+ Add a contact</Button> : undefined}
         />
       )}
 

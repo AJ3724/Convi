@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
+import { useReadOnly, useScopedRouter } from "@/lib/viewing";
+import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { districtFromSlug } from "@/lib/areas";
 import PlaceCard from "@/components/PlaceCard";
 import PageHeader from "@/components/PageHeader";
-import ShareButton from "@/components/sharing/ShareButton";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -15,7 +16,7 @@ import { useToast } from "@/components/ui/Toast";
 import { chipClass, pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
-import { dataOwnerId, useMe, useOwnerId } from "@/lib/me";
+import { useDraftId, useOwnerId } from "@/lib/me";
 import {
   PLACE_COLUMNS,
   byCadaster,
@@ -37,7 +38,8 @@ const NONE = "__none__";
 
 export default function DistrictPage() {
   const { slug } = useParams<{ slug: string }>();
-  const router = useRouter();
+  const router = useScopedRouter();
+  const readOnly = useReadOnly();
   const supabase = useMemo(() => createClient(), []);
 
   const isUnassigned = slug === "unassigned";
@@ -47,13 +49,13 @@ export default function DistrictPage() {
 
   const dialogs = useDialogs();
   const toast = useToast();
-  const me = useMe();
+  const draftId = useDraftId();
   const [search, setSearch] = useState("");
   const [cad, setCad] = useState("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  // only my own rows: RLS also lets rows shared with me through, and those have their own screens
+  // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
   const pq = useCachedQuery<Row[]>(unknown || !owner ? null : `places:district:${slug}`, async () => {
     let query = supabase.from("places").select(`${PLACE_COLUMNS}, folders(id, name)`).eq("user_id", owner!);
@@ -116,10 +118,9 @@ export default function DistrictPage() {
 
   async function drawMap() {
     setError("");
-    const owner = dataOwnerId(me);
-    if (!owner) return;
+    if (!draftId) return;
     const r = await sendToMapBuilder(shown, title, {
-      ownerId: owner,
+      ownerId: draftId,
       confirm: (message) => dialogs.confirm({ title: "Replace your unsaved map?", message, confirmLabel: "Replace" }),
     });
     if (r.status === "ok") router.push("/map");
@@ -137,11 +138,8 @@ export default function DistrictPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader
-        title={`🏙 ${title}`}
-        back="/folders"
-        actions={district ? <ShareButton target={{ kind: "district", refKey: district, title: district }} /> : undefined}
-      />
+      <PageHeader title={`🏙 ${title}`} back="/folders" />
+      {readOnly && district && places.length > 0 && <CopyButton kind="district" refKey={district} />}
 
       {isUnassigned && (
         <p className="text-sm text-muted">
@@ -199,7 +197,7 @@ export default function DistrictPage() {
                 place={p}
                 open={openId === p.id}
                 onToggle={() => setOpenId(openId === p.id ? null : p.id)}
-                onSave={(v) => savePlace(p, v)}
+                onSave={readOnly ? undefined : (v) => savePlace(p, v)}
                 highlight={highlightId === p.id}
                 showCadaster={false}
                 showFolder
@@ -220,7 +218,7 @@ export default function DistrictPage() {
               : "No locations match your search."
           }
           action={
-            places.length === 0 && !isUnassigned ? <ButtonLink href="/folders/single">📍 Add a single location</ButtonLink> : undefined
+            places.length === 0 && !isUnassigned && !readOnly ? <ButtonLink href="/folders/single">📍 Add a single location</ButtonLink> : undefined
           }
         />
       )}

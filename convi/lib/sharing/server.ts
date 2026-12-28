@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { jsonError, requireUser, type Caller } from "@/lib/auth/server";
 import { ACT_AS_COOKIE } from "@/lib/auth/actAs";
 import { isMissingRelation } from "@/lib/auth/roles";
-import { SHARING_MIGRATION_MSG } from "@/lib/sharing/kinds";
+import { SECTIONS, SHARING_MIGRATION_MSG, isSection, type Section } from "@/lib/sharing/kinds";
 
 type Guard =
   | { ok: true; caller: Caller; admin: SupabaseClient }
@@ -28,28 +28,31 @@ export async function requireSharer(request: NextRequest): Promise<Guard> {
 
 const MESSAGES: Record<string, [number, string]> = {
   forbidden: [403, "You can't do that."],
-  not_found: [404, "That share no longer exists."],
-  not_owner: [403, "You can only share your own things."],
-  not_member: [400, "That person isn't a member of this group."],
-  not_connected: [400, "You can only share directly with people you're connected to. Send them an invitation link instead."],
-  bad_kind: [400, "That can't be shared."],
-  bad_permission: [400, "That permission isn't available for this item."],
-  no_copy: [400, "Contacts and emails can't be offered for copying."],
+  not_found: [404, "That no longer exists."],
+  not_member: [400, "That person isn't a member of this group (any more)."],
+  not_connected: [400, "You're not connected with this person. Send them an invitation link instead."],
+  bad_section: [400, "That section can't be shared."],
+  bad_mode: [400, "Invalid mode."],
+  wrong_mode: [409, "The group's mode changed. Reload and try again."],
+  bad_action: [400, "Invalid request."],
+  bad_request: [400, "Invalid request."],
+  bad_scope: [400, "Choose whether everyone in the group gets it, or only this person."],
+  bad_note: [400, "Keep the note under 200 characters."],
+  already: [400, "You can already see this."],
+  already_requested: [400, "You already asked for this. Wait for an answer."],
+  too_soon: [429, "This request was declined recently. You can ask again after 24 hours."],
+  too_many_requests: [400, "You have 20 open requests. Wait for some answers first."],
   bad_expiry: [400, "Choose a valid expiry."],
-  bad_recipient: [400, "Choose a person or a group."],
   bad_name: [400, "Use a name of 1 to 60 characters."],
   bad_role: [400, "Invalid role."],
   bad_email: [400, "Enter a valid email address, or leave it empty."],
   bad_uses: [400, "Uses must be between 1 and 50."],
   bad_type: [400, "Invalid invitation type."],
-  no_items: [400, "Pick at least one thing to share."],
-  too_many_items: [400, "An invitation can share at most 30 things."],
   too_many_groups: [400, "You can own at most 20 groups."],
-  too_many_grants: [400, "You have reached the limit of 300 active shares."],
   too_many_invitations: [400, "You have 20 pending invitations. Revoke some first."],
   owner_cannot_leave: [400, "Transfer the group to another member first, or delete it."],
   same_user: [400, "Choose another member."],
-  not_pending: [400, "This invitation is no longer pending."],
+  not_pending: [400, "This is no longer pending."],
   // the same neutral answer for every invalid, expired, revoked, used or wrong-account link
   invalid: [404, "This invitation isn't valid or has expired."],
   own: [400, "This is your own invitation. Send the link to the person you want to invite."],
@@ -57,6 +60,12 @@ const MESSAGES: Record<string, [number, string]> = {
   rate: [429, "Too many attempts. Wait 15 minutes and try again."],
   full: [400, "This group is full (50 members)."],
 };
+
+// A list of sections from a request body (undefined: invalid)
+export function parseSections(v: unknown): Section[] | undefined {
+  if (!Array.isArray(v) || v.length > SECTIONS.length || !v.every(isSection)) return undefined;
+  return [...new Set(v as Section[])];
+}
 
 export type RpcResult = { ok: true; data: Record<string, unknown> } | { ok: false; response: ReturnType<typeof jsonError> };
 

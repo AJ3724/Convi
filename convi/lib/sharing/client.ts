@@ -1,82 +1,74 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useCachedQuery } from "@/lib/useCachedQuery";
 import { isMissingRelation } from "@/lib/auth/roles";
-import { SHARING_MIGRATION_MSG, type Permission, type ShareKind } from "@/lib/sharing/kinds";
+import { SHARING_MIGRATION_MSG, type Section } from "@/lib/sharing/kinds";
 
 // Typed wrappers around the browser-callable sharing functions (each scoped to auth.uid()).
 
-export type Access = {
-  access: "owner" | Permission;
-  owner_id: string;
-  owner_name?: string;
-  allow_copy?: boolean;
+export type Role = "owner" | "admin" | "member";
+export type Mode = "same" | "per_member";
+
+export type GroupMember = {
+  id: string;
+  name: string;
+  role: Role;
+  joined_at: string;
+  active: boolean;
+  i_show: Section[]; // what this member sees of mine in this group
+  they_show: Section[]; // what I see of theirs in this group
 };
 
-export type IncomingShare = {
-  grant_id: string;
+export type GroupOverview = {
+  id: string;
+  name: string;
+  my_role: Role;
   owner_id: string;
-  owner_name: string;
-  kind: ShareKind;
-  ref_id: string | null;
-  ref_key: string | null;
-  title: string;
-  permission: Permission;
+  settings: { mode: Mode; sections: Section[]; apply_to_new: boolean; allow_copy: boolean; late: string[] };
+  members: GroupMember[]; // everyone but me
+};
+
+export type ConnectionOverview = {
+  peer_id: string;
+  name: string;
+  since: string;
+  active: boolean;
+  i_show: Section[];
   allow_copy: boolean;
+  they_show: Section[];
+};
+
+export type RequestIn = {
+  id: string;
+  requester_id: string;
+  requester_name: string;
   group_id: string | null;
   group_name: string | null;
-  expires_at: string | null;
+  section: Section;
+  note: string | null;
   created_at: string;
+  mode: Mode | "direct";
 };
 
-export type OutgoingShare = {
-  grant_id: string;
-  kind: ShareKind;
-  ref_id: string | null;
-  ref_key: string | null;
-  title: string | null;
-  grantee_user_id: string | null;
-  grantee_name: string | null;
-  grantee_group_id: string | null;
+export type RequestOut = {
+  id: string;
+  owner_id: string;
+  owner_name: string;
+  group_id: string | null;
   group_name: string | null;
-  permission: Permission;
-  allow_copy: boolean;
-  expires_at: string | null;
-  expired: boolean;
+  section: Section;
+  status: "pending" | "approved" | "declined" | "cancelled";
   created_at: string;
+  decided_at: string | null;
 };
 
-export type MyGroup = {
-  group_id: string;
-  name: string;
-  my_role: "owner" | "admin" | "member";
-  owner_id: string;
-  owner_name: string;
-  member_count: number;
-  created_at: string;
+export type Overview = {
+  me: string;
+  groups: GroupOverview[];
+  connections: ConnectionOverview[];
+  requests_in: RequestIn[];
+  requests_out: RequestOut[];
 };
-
-export type GroupShare = {
-  grant_id: string;
-  owner_id: string;
-  owner_name: string;
-  kind: ShareKind;
-  ref_id: string | null;
-  ref_key: string | null;
-  title: string;
-  permission: Permission;
-  allow_copy: boolean;
-  expires_at: string | null;
-  hidden_from: string[];
-  can_manage: boolean;
-  mine: boolean;
-};
-
-export type RosterMember = { member_id: string; name: string; role: "owner" | "admin" | "member"; joined_at: string };
-export type Person = { user_id: string; name: string; connected: boolean };
-export type InviteItem = { kind: ShareKind; title: string | null; permission: Permission; allow_copy: boolean };
 
 export type MyInvitation = {
   invitation_id: string;
@@ -89,7 +81,8 @@ export type MyInvitation = {
   status: "pending" | "accepted" | "declined" | "revoked" | "expired";
   expires_at: string;
   created_at: string;
-  items: InviteItem[];
+  sections: Section[];
+  allow_copy: boolean;
 };
 
 export type InvitationForMe = {
@@ -98,7 +91,8 @@ export type InvitationForMe = {
   inviter_name: string;
   group_name: string | null;
   expires_at: string;
-  items: InviteItem[];
+  sections: Section[];
+  allow_copy: boolean;
 };
 
 type Res<T> = { data: T; error: null } | { data: null; error: string };
@@ -110,68 +104,45 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<Res<T
 }
 
 export const sharing = {
-  sharedWithMe: () => rpc<IncomingShare[]>("shared_with_me"),
-  myShares: () => rpc<OutgoingShare[]>("my_shares"),
-  myGroups: () => rpc<MyGroup[]>("my_groups"),
-  roster: (groupId: string) => rpc<RosterMember[]>("group_roster", { p_group: groupId }),
-  // needs 20261231090000_sharing_member_access.sql
-  groupShares: (groupId: string) => rpc<GroupShare[]>("group_shares", { p_group: groupId }),
-  people: () => rpc<Person[]>("sharing_people"),
+  overview: () => rpc<Overview | null>("sharing_overview"),
   myInvitations: () => rpc<MyInvitation[]>("my_invitations"),
   invitationsForMe: () => rpc<InvitationForMe[]>("invitations_for_me"),
 };
 
 export const isMigrationMsg = (e: string | null | undefined) => e === SHARING_MIGRATION_MSG;
 
-// My access to one container. Before the sharing migration is applied everything is "owner"
-// (nothing can be shared yet), so the existing screens keep working unchanged.
-export function useShareAccess(kind: ShareKind, refId: string | null, refKey: string | null = null, ownerId: string | null = null) {
-  const supabase = useMemo(() => createClient(), []);
-  const key = `access:${kind}:${refId ?? ""}:${refKey ?? ""}:${ownerId ?? ""}`;
-  const q = useCachedQuery<Access | { access: null }>(refId || ownerId ? key : null, async () => {
-    const { data, error } = await supabase.rpc("share_access", {
-      p_kind: kind,
-      p_ref: refId,
-      p_key: refKey,
-      p_owner: ownerId,
-    });
-    if (error) {
-      if (isMissingRelation(error)) return { data: { access: "owner", owner_id: ownerId ?? "" }, error: null };
-      return { data: null, error: error.message };
-    }
-    return { data: (data as Access | null) ?? { access: null }, error: null };
-  });
-  const a = q.data;
+// People who can see a section of mine, and through what
+export type Viewer = { id: string; name: string; via: string };
 
-  // Something shared with me: re-check when the tab comes back and every minute, so a revoked
-  // share disappears from an open screen too (the database already refuses it on every request).
-  const sharedNow = a?.access === "view" || a?.access === "edit";
-  const reload = q.reload;
-  useEffect(() => {
-    if (!sharedNow) return;
-    const again = () => {
-      if (document.visibilityState === "visible") reload();
-    };
-    const t = setInterval(again, 60_000);
-    document.addEventListener("visibilitychange", again);
-    window.addEventListener("focus", again);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", again);
-      window.removeEventListener("focus", again);
-    };
-  }, [sharedNow, reload]);
-
-  return {
-    loading: a === undefined && !q.error,
-    error: q.error,
-    access: a ? a.access : undefined, // undefined while loading, null = no access
-    info: a && a.access ? (a as Access) : null,
-    reload: q.reload,
-  };
+export function viewersOf(o: Overview, section: Section): Viewer[] {
+  const out: Viewer[] = [];
+  for (const g of o.groups) {
+    for (const m of g.members) if (m.i_show.includes(section)) out.push({ id: m.id, name: m.name, via: g.name });
+  }
+  for (const c of o.connections) if (c.i_show.includes(section)) out.push({ id: c.peer_id, name: c.name, via: "direct" });
+  return out;
 }
 
-export const permissionLabel = (p: Permission) => (p === "edit" ? "Can edit" : "View only");
+// Everyone whose screens I can open, with every section and where each comes from
+export type SharedOwner = {
+  id: string;
+  name: string;
+  sections: Section[];
+  scopes: { groupId: string | null; label: string; sections: Section[] }[];
+};
+
+export function sharedOwners(o: Overview): SharedOwner[] {
+  const map = new Map<string, SharedOwner>();
+  const add = (id: string, name: string, groupId: string | null, label: string, sections: Section[]) => {
+    const cur = map.get(id) ?? { id, name, sections: [], scopes: [] };
+    cur.scopes.push({ groupId, label, sections });
+    for (const s of sections) if (!cur.sections.includes(s)) cur.sections.push(s);
+    map.set(id, cur);
+  };
+  for (const c of o.connections) if (c.active) add(c.peer_id, c.name, null, "Direct", c.they_show);
+  for (const g of o.groups) for (const m of g.members) if (m.active) add(m.id, m.name, g.id, g.name, m.they_show);
+  return [...map.values()].sort((a, b) => b.sections.length - a.sections.length || a.name.localeCompare(b.name));
+}
 
 export function expiryText(at: string | null) {
   if (!at) return "No expiry";

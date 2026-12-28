@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AppLink from "@/components/AppLink";
 import { buttonClass, cx, type ButtonSize, type ButtonVariant } from "@/components/ui/styles";
 
 type Common = { variant?: ButtonVariant; size?: ButtonSize; className?: string };
@@ -41,5 +42,5 @@ export function Button({
 type LinkProps = Common & React.ComponentProps<typeof Link>;
 
 export function ButtonLink({ variant = "secondary", size = "md", className, ...rest }: LinkProps) {
-  return <Link className={cx(buttonClass(variant, size), className)} {...rest} />;
+  return <AppLink className={cx(buttonClass(variant, size), className)} {...rest} />;
 }

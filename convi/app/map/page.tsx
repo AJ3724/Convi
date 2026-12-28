@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { dataOwnerId, useMe } from "@/lib/me";
+import { useDraftId, useOwnerId } from "@/lib/me";
+import { useViewing } from "@/lib/viewing";
 import PageHeader from "@/components/PageHeader";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
@@ -15,8 +16,6 @@ import { planTrip, type Leg } from "@/lib/routing";
 import type { MapPoint } from "@/components/RouteMap";
 import { SINGLE_LABEL, draftKeyFor, googlePinUrl, readDraft } from "@/lib/places";
 import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/StopInfoSheet";
-import ShareButton from "@/components/sharing/ShareButton";
-import { sharing } from "@/lib/sharing/client";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
@@ -36,7 +35,6 @@ type Item = {
   lat: number;
   lng: number;
   source: string;
-  sharedBy?: string; // someone else's place, shared with me (read only here)
 };
 type Stop = { id: string; lat: number; lng: number; itemKey?: string };
 type SavedStop = Stop & { label: string };
@@ -148,12 +146,13 @@ export default function MapBuilderPage() {
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
   const toast = useToast();
-  const me = useMe();
-  // the draft is kept per account (and per acted-as account)
-  const owner = dataOwnerId(me);
+  // whose places and maps are listed: mine, or the owner's while viewing their screens (read only)
+  const viewing = useViewing();
+  const readOnly = viewing !== null;
+  const owner = useOwnerId();
+  // the draft is kept per account (and per acted-as account); a viewer's map is their own draft
+  const draftId = useDraftId();
   const [loadingItems, setLoadingItems] = useState(true);
-  // also offer places other people share with me (folders, single locations, districts, hot locations)
-  const [withShared, setWithShared] = useState(false);
 
   const [items, setItems] = useState<Item[]>([]);
   // live details of every saved location, by itemKey, for the stop info panel
@@ -205,23 +204,6 @@ export default function MapBuilderPage() {
         .eq("user_id", owner!),
       supabase.from("hot_locations").select("id, name, description, city, latitude, longitude").eq("user_id", owner!),
     ]);
-    // shared rows come from RLS (only what is shared with me); names come from the share list
-    const [sp, sh, who] = withShared
-      ? await Promise.all([
-          supabase
-            .from("places")
-            .select(
-              "id, user_id, folder_id, name, destination, address, description, phone, map_url, district, cadaster, city, latitude, longitude"
-            )
-            .neq("user_id", owner!),
-          supabase
-            .from("hot_locations")
-            .select("id, user_id, name, description, city, latitude, longitude")
-            .neq("user_id", owner!),
-          sharing.sharedWithMe(),
-        ])
-      : [null, null, null];
-    const ownerName = new Map((who?.data ?? []).map((s) => [s.owner_id, s.owner_name]));
     setLoadingItems(false);
     if (pl.error || hl.error) {
       setInfoStatus("error");
@@ -231,19 +213,14 @@ export default function MapBuilderPage() {
     const out: Item[] = [];
     const details = new Map<string, StopInfo>();
     let skipped = 0;
-    const sharedPlaces = ((sp?.data ?? []) as unknown as (PlaceRow & { user_id: string })[]).map((p) => ({
-      ...p,
-      folders: null,
-      sharedBy: ownerName.get(p.user_id) ?? "someone",
-    }));
-    const allPlaces: (PlaceRow & { sharedBy?: string })[] = [...((pl.data ?? []) as unknown as PlaceRow[]), ...sharedPlaces];
+    const allPlaces = (pl.data ?? []) as unknown as PlaceRow[];
     for (const p of allPlaces) {
       const folder = first(p.folders);
       details.set(`places:${p.id}`, {
         kind: "place",
         id: p.id,
         folderId: p.folder_id,
-        folderName: p.sharedBy ? `Shared by ${p.sharedBy}` : (folder?.name ?? null),
+        folderName: folder?.name ?? null,
         name: p.name,
         destination: p.destination,
         description: p.description,
@@ -267,19 +244,10 @@ export default function MapBuilderPage() {
         city: p.city,
         lat: p.latitude,
         lng: p.longitude,
-        source: p.sharedBy
-          ? `👥 ${p.sharedBy}`
-          : p.folder_id
-            ? `📁 ${folder?.name ?? "Folder"}`
-            : `📍 ${SINGLE_LABEL}`,
-        sharedBy: p.sharedBy,
+        source: p.folder_id ? `📁 ${folder?.name ?? "Folder"}` : `📍 ${SINGLE_LABEL}`,
       });
     }
-    const sharedHot = ((sh?.data ?? []) as unknown as (HotRow & { user_id: string })[]).map((h) => ({
-      ...h,
-      sharedBy: ownerName.get(h.user_id) ?? "someone",
-    }));
-    const allHot: (HotRow & { sharedBy?: string })[] = [...((hl.data ?? []) as unknown as HotRow[]), ...sharedHot];
+    const allHot = (hl.data ?? []) as unknown as HotRow[];
     for (const h of allHot) {
       details.set(`hot_locations:${h.id}`, {
         kind: "hot",
@@ -298,15 +266,14 @@ export default function MapBuilderPage() {
         city: h.city,
         lat: h.latitude,
         lng: h.longitude,
-        source: h.sharedBy ? `👥 ${h.sharedBy} · 🔥` : "🔥 Hot location",
-        sharedBy: h.sharedBy,
+        source: "🔥 Hot location",
       });
     }
     setItems(out);
     setInfo(details);
     setInfoStatus("ready");
     setHidden(skipped);
-  }, [supabase, owner, withShared]);
+  }, [supabase, owner]);
 
   const loadMaps = useCallback(async () => {
     if (!owner) return;
@@ -336,9 +303,9 @@ export default function MapBuilderPage() {
   /* ---------- restore the unsaved draft on this device ---------- */
 
   useEffect(() => {
-    if (!owner) return;
+    if (!draftId) return;
     try {
-      const raw = readDraft(owner);
+      const raw = readDraft(draftId);
       if (raw) {
         const d = JSON.parse(raw) as Draft;
         if (Array.isArray(d.stops) && d.stops.length > 0) {
@@ -357,12 +324,12 @@ export default function MapBuilderPage() {
       // ignore a broken draft
     }
     setHydrated(true);
-  }, [owner]);
+  }, [draftId]);
 
   useEffect(() => {
-    if (!hydrated || !owner) return;
+    if (!hydrated || !draftId) return;
     try {
-      const key = draftKeyFor(owner);
+      const key = draftKeyFor(draftId);
       if (stops.length === 0 && !mapId) localStorage.removeItem(key);
       else {
         const d: Draft = { stops, labels, mode, origin, mapId, name: mapName };
@@ -371,7 +338,7 @@ export default function MapBuilderPage() {
     } catch {
       // storage can be unavailable (private mode); saving to the database still works
     }
-  }, [hydrated, owner, stops, labels, mode, origin, mapId, mapName]);
+  }, [hydrated, draftId, stops, labels, mode, origin, mapId, mapName]);
 
   /* ---------- city filter ---------- */
 
@@ -414,7 +381,7 @@ export default function MapBuilderPage() {
   );
 
   async function editCity(it: Item) {
-    if (it.sharedBy) return;
+    if (readOnly) return;
     const v = await dialogs.prompt({
       title: `City for "${it.name}"`,
       label: "City",
@@ -429,8 +396,8 @@ export default function MapBuilderPage() {
   }
 
   async function detectCities() {
-    const missing = items.filter((i) => !norm(i.city) && !i.sharedBy);
-    if (missing.length === 0) return;
+    const missing = items.filter((i) => !norm(i.city));
+    if (readOnly || missing.length === 0) return;
     setError("");
     setDetecting(true);
     cancelDetect.current = false;
@@ -646,9 +613,12 @@ export default function MapBuilderPage() {
     () => ({
       mode,
       origin: mode === "origin" ? origin : null,
-      stops: orderedStops.map((s) => cleanStop({ ...s, label: labels[s.id] ?? "" })),
+      // a map saved while viewing is mine: it keeps coordinates and labels, not links to the owner's places
+      stops: orderedStops.map((s) =>
+        cleanStop({ ...s, label: labels[s.id] ?? "", ...(readOnly ? { itemKey: undefined } : {}) })
+      ),
     }),
-    [mode, origin, orderedStops, labels]
+    [mode, origin, orderedStops, labels, readOnly]
   );
 
   async function saveMap(asCopy = false) {
@@ -763,6 +733,18 @@ export default function MapBuilderPage() {
     setMode(md);
     setOrigin(o);
     setPlan(null);
+    if (readOnly) {
+      // someone else's map opens as my own unsaved draft: saving creates a map in my account
+      lastSaved.current = null;
+      setMapId(null);
+      setMapName(m.name);
+      setGeoError("");
+      setError("");
+      setSaveState("idle");
+      setRestored(false);
+      setTimeout(() => tripRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+      return;
+    }
     setMapId(m.id);
     setMapName(m.name);
     setGeoError("");
@@ -856,17 +838,20 @@ export default function MapBuilderPage() {
                 </p>
               </div>
               <button className={btn} onClick={() => openMap(m)}>Open</button>
-              <ShareButton target={{ kind: "saved_map", refId: m.id, title: m.name }} />
-              <button className={smallBtn} onClick={() => renameSaved(m)} aria-label="Rename map">
-                ✏️
-              </button>
-              <button
-                className={buttonClass("danger", "icon")}
-                onClick={() => deleteSaved(m)}
-                aria-label="Delete map"
-              >
-                🗑
-              </button>
+              {!readOnly && (
+                <>
+                  <button className={smallBtn} onClick={() => renameSaved(m)} aria-label="Rename map">
+                    ✏️
+                  </button>
+                  <button
+                    className={buttonClass("danger", "icon")}
+                    onClick={() => deleteSaved(m)}
+                    aria-label="Delete map"
+                  >
+                    🗑
+                  </button>
+                </>
+              )}
             </li>
           ))}
           {maps.length === 0 && !mapsError && (
@@ -878,16 +863,12 @@ export default function MapBuilderPage() {
       {/* ===== 1. Pick locations ===== */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">1. Pick locations</h2>
-        {!me.acting && !me.migrationMissing && (
-          <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="h-6 w-6"
-              checked={withShared}
-              onChange={(e) => setWithShared(e.target.checked)}
-            />
-            Include places shared with me (marked 👥 with the owner&apos;s name)
-          </label>
+        {viewing && (
+          <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+            You can draw a trip from {viewing.ownerName}&apos;s places and maps. It stays a temporary map on this
+            device; if you save it, it is saved to <strong>your own</strong> account. {viewing.ownerName}&apos;s data
+            is never changed.
+          </p>
         )}
 
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
@@ -932,7 +913,7 @@ export default function MapBuilderPage() {
           <button className={btn} onClick={selectAllShown} disabled={shown.length === 0}>
             ☑ Select all shown ({shown.length})
           </button>
-          {cities.none > 0 && !detecting && (
+          {cities.none > 0 && !detecting && !readOnly && (
             <button className={btn} onClick={detectCities}>
               🏙 Detect missing cities ({cities.none})
             </button>
@@ -978,7 +959,7 @@ export default function MapBuilderPage() {
                   </span>
                 </span>
               </label>
-              {!i.sharedBy && (
+              {!readOnly && (
                 <button
                   className={smallBtn}
                   onClick={() => editCity(i)}
@@ -1061,7 +1042,7 @@ export default function MapBuilderPage() {
                   disabled={saveState === "saving"}
                   className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
                 >
-                  💾 {mapId ? "Save now" : "Save map"}
+                  💾 {mapId ? "Save now" : readOnly ? "Save to my account" : "Save map"}
                 </button>
                 {mapId && (
                   <button className={btn} onClick={() => saveMap(true)}>

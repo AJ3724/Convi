@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/AppLink";
 import { useParams, useRouter } from "next/navigation";
+import { useOwnerId } from "@/lib/me";
+import { useReadOnly } from "@/lib/viewing";
+import CopyButton from "@/components/sharing/CopyButton";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
-import ShareButton from "@/components/sharing/ShareButton";
-import SharedBanner from "@/components/sharing/SharedBanner";
-import { useShareAccess } from "@/lib/sharing/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
@@ -28,13 +28,18 @@ export default function BookPage() {
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const q = useCachedQuery<Data>(`notes:book:${bookId}`, async () => {
+  const readOnly = useReadOnly();
+  const canWrite = !readOnly;
+  // only a book of the shown owner (mine, or the person I'm viewing)
+  const owner = useOwnerId();
+  const q = useCachedQuery<Data>(owner ? `notes:book:${bookId}` : null, async () => {
     const [b, p] = await Promise.all([
-      supabase.from("books").select("title").eq("id", bookId).maybeSingle(),
+      supabase.from("books").select("title").eq("id", bookId).eq("user_id", owner!).maybeSingle(),
       supabase
         .from("pages")
         .select("id, title, updated_at")
         .eq("book_id", bookId)
+        .eq("user_id", owner!)
         .order("position")
         .order("created_at"),
     ]);
@@ -49,9 +54,6 @@ export default function BookPage() {
     };
   });
   const pages = q.data?.pages ?? [];
-  const acc = useShareAccess("book", bookId);
-  const shared = acc.info && acc.info.access !== "owner" ? acc.info : null;
-  const canWrite = acc.access === "owner" || acc.access === "edit";
 
   async function addPage(e: React.FormEvent) {
     e.preventDefault();
@@ -85,13 +87,13 @@ export default function BookPage() {
     toast.success("Page deleted.");
   }
 
-  if ((q.data && q.data.title === null) || acc.access === null) {
+  if (q.data && q.data.title === null) {
     return (
       <main className={pageClass}>
         <PageHeader title="Book not found" back="/notes" />
         <EmptyState
           icon="📖"
-          title="This book doesn't exist, was deleted, or is no longer shared with you."
+          title="This book doesn't exist or was deleted."
           action={<ButtonLink href="/notes">Back to Notes</ButtonLink>}
         />
       </main>
@@ -100,16 +102,8 @@ export default function BookPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader
-        title={q.data ? `📖 ${q.data.title}` : "…"}
-        back={shared ? "/sharing" : "/notes"}
-        actions={
-          acc.access === "owner" && q.data?.title ? (
-            <ShareButton target={{ kind: "book", refId: bookId, title: q.data.title }} />
-          ) : undefined
-        }
-      />
-      {shared && <SharedBanner info={shared} kind="book" refId={bookId} />}
+      <PageHeader title={q.data ? `📖 ${q.data.title}` : "…"} back="/notes" />
+      {readOnly && q.data?.title && <CopyButton kind="book" refId={bookId} />}
 
       {canWrite && (
         <form onSubmit={addPage} className="flex items-end gap-2">
@@ -129,7 +123,7 @@ export default function BookPage() {
 
       <ErrorText>{q.error}</ErrorText>
 
-      {q.loading || acc.loading ? (
+      {q.loading ? (
         <ListSkeleton rows={4} className="h-16" />
       ) : pages.length === 0 ? (
         !q.error && (

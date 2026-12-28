@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { PROFILE_COLUMNS, isMissingRelation, type Profile } from "@/lib/auth/roles";
 import { readActAsCookie } from "@/lib/auth/actAs";
+import { ViewingContext } from "@/lib/viewing";
 
 export type Acting = { id: string; email: string; name: string; expiresAt: string };
 
@@ -79,7 +80,19 @@ export function useMe(): Me {
 // and to filter "my" lists (RLS also returns rows other people shared with me).
 export const dataOwnerId = (m: Me) => m.acting?.id ?? m.id;
 
-// dataOwnerId of the current session, or null while it loads
+// Where the Map builder keeps its unsaved draft on this device: per account, and apart
+// for a map drawn while viewing someone else's screens (that map is the viewer's own)
+export function useDraftId(): string | null {
+  const viewing = useContext(ViewingContext);
+  const m = useMe();
+  if (viewing) return m.id ? `${m.id}:view:${viewing.ownerId}` : null;
+  return dataOwnerId(m);
+}
+
+// Whose data the page shows: the person I'm viewing (on /sharing/view/<owner>/...),
+// else dataOwnerId of the session; null while it loads
 export function useOwnerId(): string | null {
-  return dataOwnerId(useMe());
+  const viewing = useContext(ViewingContext);
+  const m = useMe();
+  return viewing ? viewing.ownerId : dataOwnerId(m);
 }

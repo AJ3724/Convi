@@ -26,8 +26,9 @@ Environment variables (in `.env.local`, never committed):
    2. `supabase/migrations/20261229090000_roles_and_accounts.sql`
    3. Optional, for speed: `supabase/migrations/20261229090100_optional_indexes.sql` (adds indexes only and skips missing tables)
    4. `supabase/migrations/20261230090000_groups_and_sharing.sql` (groups and sharing; needs step 2 first)
-   5. `supabase/migrations/20261231090000_sharing_member_access.sql` (lets a group owner or group admin hide a group share from one member)
-   6. Optional check: run `supabase/tests/sharing_rls.sql`. It creates throwaway test accounts inside a transaction, prints `ok …` for each of about 110 checks, ends with `ALL SHARING CHECKS PASSED` and rolls everything back.
+   5. Optional: `supabase/migrations/20261231090000_sharing_member_access.sql` (older; step 6 removes what it added, so it can be skipped)
+   6. `supabase/migrations/20270101090000_live_screen_access.sql` (live screen access per section; switches off every old item share)
+   7. Optional check: run `supabase/tests/live_access_rls.sql`. It creates throwaway test accounts inside a transaction, prints `ok …` for each of about 150 checks, ends with `ALL LIVE ACCESS CHECKS PASSED` and rolls everything back.
 
    Until step 2 has run, the dashboard and the admin page show a "run the accounts migration" message.
 2. **Keep sign-ups disabled:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Accounts are created only from `/admin`.
@@ -57,29 +58,27 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/profiles?user_id=eq.<their-id>" \
 - **Import:** super admin only. An import only adds rows; it never overwrites anything.
 - The last super admin can't be demoted, disabled or deleted, and a super admin can't demote or delete themself.
 
-## Sharing
+## Sharing (live screen access)
 
-- Nothing is shared by default. Use the 👥 **Share** button on a notes book, folder, district, the single locations, a saved map, hot locations, contacts or emails. Everything else lives under **Sharing** on the dashboard: *Shared with me*, *I share* and *Groups*.
-- People see the owner's live data, never a copy. Revoking, an expiry, the owner deleting the item, leaving a group or being removed from it, or either account being disabled ends access on the next request. Open screens check again on focus and every minute.
-- **View only** by default. **Can edit** exists for books (pages and notes, but not reminders) and folders (places). Editors can't rename or delete the book or folder, can't move things out of it, and what they add belongs to the owner.
-- **Copy to my account** works only when the owner ticks it. It is never offered for contacts or emails, which hold other people's details and need an extra confirmation before sharing.
+- **Per section, off by default.** The sections are Folders, Maps, Emails, Hot locations, Notes and Contacts. Each person decides only about their own data, under **Sharing → My access settings**.
+- **Groups:** per group, either *Same for everyone* (six switches) or *Different per member* (tap a member to choose their sections). Switching back to *Same for everyone* first lists exactly who gains access. *Apply to people who join later* is off by default: new members then see nothing of yours until you tap *Include*. In *Different per member* new members always start with everything off.
+- **Direct connections** (after accepting an invitation link) go in one direction each way: *What Sara can see of mine* and *What I can see of Sara's*. The inviter's switches travel with the invitation and can be changed later.
+- **Viewing:** *Sharing → Shared with me* lists each person with a big button per section. It opens their real screens under `/sharing/view/<their id>/…`, read-only, with a teal frame, a "Viewing Anthony's Folders, read-only" banner and a 👁 tab title. Access is checked again on focus and every 30 seconds. When it ends, the page turns into "Access was removed" (the database already refuses the data on every request).
+- **Read-only, enforced by the database.** The new policies only add SELECT. A viewer can't add, change or delete anything of the owner's, even by calling the API directly.
+- **Map builder:** a viewer can draw a temporary map from the owner's places or open one of their saved maps. It is kept on the viewer's device; *Save to my account* saves it to the viewer's own account.
+- **Copy to my account:** offered only when the owner ticks *Let them copy* for that group or person. It is available for folders, maps, hot locations and notes, never for contacts or emails.
+- **Requests:** a viewer can *Request access* to a missing section. The owner approves or declines in *My access settings*. In a *Same for everyone* group, the owner chooses "Everyone in the group" or "Only this person" (which switches the group to *Different per member*). A declined request can be repeated after 24 hours. Each person can have at most 20 open requests.
+- **Panic buttons:** *Turn everything off* (all groups and connections) and *Turn everything off in this group*.
+- **Leaving or removal** (group), or **Disconnect** (direct), ends access in both directions at once. Group owners and group admins manage members only, never anyone's switches.
+- **Never visible to anyone else:** push subscriptions, reminder times and delivery state, profiles and roles, admin pages, the audit log, invitations and grants. Reminders and push go only to the owner.
+- **Disabled accounts:** a disabled owner's data disappears for everyone, and a disabled viewer sees nothing.
+- **Administrators get no extra view.** In "Open as user" the super admin sees only that user's own data, never what others share with them, and can't change sharing for them. Sharing actions are logged in `sharing_events`, separate from the admin audit log.
 - **Invitation links:**
   - Each link is 32 random bytes. Only its SHA-256 hash is stored, and the link is shown once.
   - Links expire after 1, 7 or 30 days.
   - A direct link works once and is locked to one account's email by default. A group link allows N uses or unlimited use until it expires.
-  - Opening a link shows who invites and what is shared, and only Accept grants access.
-  - Invalid, expired, revoked or wrong-account links all get the same message.
-  - 10 failed links in 15 minutes block that account for a while.
+  - Only Accept grants access. Invalid, expired, revoked or wrong-account links all get the same message, and 10 failed links in 15 minutes block that account for a while.
   - Links never create accounts; sign-ups stay disabled.
-- **Groups:**
-  - The owner can rename the group, invite, remove members, promote group admins, transfer ownership and delete it.
-  - Group admins can invite and remove plain members.
-  - Members see names only.
-  - Limits: 50 members per group, 20 groups owned, 20 pending invitations and 300 active shares per user.
-- **Recipients can't re-share.** Only the owner of an item can create a share for it.
-- **Administrators get no view into sharing.** In "Open as user" the super admin sees only that user's own data, never what others share with them, and can't create or answer shares for them. Sharing actions are logged in `sharing_events`, separate from the admin audit log.
-- **Reminders and push notifications are never shared.** Recipients can see a reminder's time in a shared book, but notifications go only to the owner's devices.
-- **Groups:** the owner or a group admin can hide any group share from one member: in the group, under *What the group can see*, tap the member's name. The person who shared the item can do the same. Everyone else keeps access.
-- **Share several things at once:** use *Sharing → Share with a person* to send one invitation (or share directly with someone you already know), and *Share my things with this group* inside a group. Members see these items as soon as they join.
-- **Invitation links always use the production address.** A deployment-specific `*.vercel.app` address (with a random part) is protected by Vercel's Deployment Protection, so visitors see "Log in to Vercel". Open Convi on its production domain, or set `NEXT_PUBLIC_APP_URL`.
+- **Group roles:** the owner renames, invites, removes, promotes group admins, transfers ownership and deletes the group. Group admins invite and remove plain members. Members see names only. Limits: 50 members per group, 20 groups owned, 20 pending invitations.
+- **Invitation links always use the production address** (`NEXT_PUBLIC_APP_URL`, else Vercel's production domain), because deployment-specific `*.vercel.app` addresses are behind Vercel's login.
 - No Supabase dashboard settings need to change for sharing.
