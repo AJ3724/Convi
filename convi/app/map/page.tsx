@@ -8,6 +8,7 @@ import { coordsFromInput } from "@/lib/mapLinks";
 import { formatDuration, formatKm, googleDirectionsUrl, reverseCity } from "@/lib/geo";
 import { planTrip, type Leg } from "@/lib/routing";
 import type { MapPoint } from "@/components/RouteMap";
+import { googlePinUrl } from "@/lib/places";
 
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
@@ -515,6 +516,8 @@ export default function MapBuilderPage() {
         lng: o.lng,
         color: "#2563eb",
         text: "★",
+        href: googlePinUrl(o.lat, o.lng),
+        note: `±${Math.round(o.acc)} m accuracy · ${new Date(o.at).toLocaleTimeString()}`,
       });
     }
     orderedStops.forEach((s, i) => {
@@ -527,6 +530,7 @@ export default function MapBuilderPage() {
         lng: s.lng,
         color: isLast ? "#dc2626" : isFirst ? "#16a34a" : "#4f46e5",
         text: String(i + 1),
+        href: googlePinUrl(s.lat, s.lng),
       });
     });
     return pts;
