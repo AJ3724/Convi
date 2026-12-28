@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { DISTRICTS, districtSlug } from "@/lib/areas";
+import CustomCadastersManager from "@/components/CustomCadastersManager";
 
 const btn =
   "inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-400 px-4 text-sm";
@@ -95,6 +96,8 @@ export default function FoldersHome() {
           )}
         </div>
       </section>
+
+      <CustomCadastersManager />
     </main>
   );
 }

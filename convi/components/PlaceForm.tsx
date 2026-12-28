@@ -3,11 +3,14 @@
 import { useRef, useState } from "react";
 import { AREAS, DISTRICTS } from "@/lib/areas";
 import {
+  cleanName,
   districtsWithCadaster,
   findCadaster,
+  nearestCadaster,
   searchAreas,
   type AreaMatch,
 } from "@/lib/areaSearch";
+import { addCustomCadaster, useCustomCadasters } from "@/lib/customCadasters";
 import { coordsFromInput } from "@/lib/mapLinks";
 import type { FolderRef, PlaceFormValues } from "@/lib/places";
 
@@ -28,6 +31,7 @@ type Props = {
 
 export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, folders }: Props) {
   const init = initial ?? {};
+  const { list: custom } = useCustomCadasters();
   const initDistrict = init.district && AREAS[init.district] ? init.district : "";
   const initCadaster = init.cadaster ?? "";
 
@@ -52,9 +56,11 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
   const lastRead = useRef((init.link ?? "").trim());
 
   const typed = cadaster.trim();
-  const exact = district && typed ? findCadaster(district, typed) : null;
+  const exact = district && typed ? findCadaster(district, typed, custom) : null;
+  const exactIsCustom =
+    exact !== null && !findCadaster(district, typed) && custom.some((c) => c.name === exact);
   const showList = open && typed.length > 0 && exact !== typed;
-  const suggestions = showList ? searchAreas(typed, district) : [];
+  const suggestions = showList ? searchAreas(typed, district, 8, custom) : [];
 
   function pick(m: AreaMatch) {
     setCadaster(m.cadaster);
@@ -94,23 +100,38 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
     setError("");
 
     let d = district;
-    let c = typed;
+    let c = cleanName(typed);
     if (!c) return setError("Type the cadaster name.");
 
     if (!d) {
-      const ds = districtsWithCadaster(c);
+      const ds = districtsWithCadaster(c, custom);
       if (ds.length === 1) d = ds[0];
       else if (ds.length > 1) {
         return setError(`"${c}" exists in more than one district. Choose the district.`);
       } else return setError("Choose a district.");
     }
 
-    const canonical = findCadaster(d, c);
+    let isNew = false;
+    const canonical = findCadaster(d, c, custom);
     if (canonical) c = canonical;
     else if (!customOk) {
       return setError(
         `"${c}" isn't in the list for ${d}. Pick one of the suggestions, or choose "Use as a new cadaster".`
       );
+    } else {
+      const near = nearestCadaster(d, c, custom);
+      if (
+        near &&
+        window.confirm(
+          `Did you mean "${near}"?
+
+OK uses "${near}". Cancel saves "${c}" as a new cadaster in ${d}.`
+        )
+      ) {
+        c = near;
+        setCadaster(near);
+        setCustomOk(false);
+      } else isNew = true;
     }
 
     setBusy(true);
@@ -127,6 +148,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
       lng: ln,
       ...(folders ? { folderId } : {}),
     });
+    // The new cadaster is remembered only once the place itself is saved
+    if (!err && isNew) await addCustomCadaster(d, c);
     setBusy(false);
     if (err) setError(err);
   }
@@ -196,8 +219,15 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
                   onClick={() => pick(s)}
                   className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left hover:bg-gray-100 dark:hover:bg-zinc-800"
                 >
-                  <span>{s.cadaster}</span>
-                  {!district && <span className="text-xs text-gray-500">{s.district}</span>}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="break-words">{s.cadaster}</span>
+                    {s.custom && (
+                      <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-200">
+                        yours
+                      </span>
+                    )}
+                  </span>
+                  {!district && <span className="shrink-0 text-xs text-gray-500">{s.district}</span>}
                 </button>
               </li>
             ))}
@@ -224,9 +254,11 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         {!showList && typed && (
           <p className={`text-xs ${exact || customOk ? "text-gray-500" : "text-amber-600"}`}>
             {exact
-              ? "✓ From the list"
+              ? exactIsCustom
+                ? "✓ From your cadasters"
+                : "✓ From the list"
               : customOk
-              ? "Will be added as a new cadaster"
+              ? `Will be saved as a new cadaster in ${district} and suggested next time`
               : district
               ? `Not in the list for ${district}. Pick a suggestion.`
               : "Pick a suggestion so the district fills in."}
