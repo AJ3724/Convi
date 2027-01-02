@@ -11,11 +11,12 @@ import SnrItemBar from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import PageHeader from "@/components/PageHeader";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
-import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { SearchField } from "@/components/ui/Field";
+import { Banner, EmptyState, ErrorText, ListSkeleton, SectionLabel } from "@/components/ui/Display";
+import { Chip } from "@/components/ui/Controls";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { chipClass, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useDraftId, useOwnerId } from "@/lib/me";
@@ -142,7 +143,11 @@ export default function DistrictPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title={`🏙 ${title}`} back="/folders" />
+      <PageHeader
+        title={title}
+        back="/folders"
+        sub={loaded ? `${places.length} location${places.length === 1 ? "" : "s"}` : undefined}
+      />
       {readOnly && district && places.length > 0 && <CopyButton kind="district" refKey={district} />}
       {!readOnly && district && (
         <SnrItemBar
@@ -155,45 +160,30 @@ export default function DistrictPage() {
         />
       )}
 
-      {isUnassigned && (
-        <p className="text-sm text-muted">
-          These locations were saved before districts existed. Tap one, then ✏️ Edit to choose its
-          district and cadaster. It will move to the right district automatically.
-        </p>
-      )}
+      {isUnassigned && <Banner tone="attn">Saved before districts existed. Open one and Edit to choose its district.</Banner>}
 
       <ErrorText>{pq.error || error}</ErrorText>
 
-      <TextField
-        label="Search places"
-        hideLabel
-        type="search"
-        placeholder="Search cadaster, phone or name"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
+      {places.length > 0 && (
+        <SearchField label="Search places" placeholder="Search cadaster, phone or name" value={search} onChange={setSearch} />
+      )}
 
       {cadasters.length > 1 && (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-          <button className={chipClass(cad === "all")} aria-pressed={cad === "all"} onClick={() => setCad("all")}>
-            All ({places.length})
-          </button>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <Chip on={cad === "all"} onClick={() => setCad("all")}>
+            All · {places.length}
+          </Chip>
           {cadasters.map((c) => (
-            <button
-              key={c.key}
-              className={chipClass(cad === c.key)}
-              aria-pressed={cad === c.key}
-              onClick={() => setCad(c.key)}
-            >
-              {c.label} ({c.count})
-            </button>
+            <Chip key={c.key} on={cad === c.key} onClick={() => setCad(c.key)}>
+              {c.label} · {c.count}
+            </Chip>
           ))}
         </div>
       )}
 
       {places.length > 0 && (
-        <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
-          🗺 Draw map of {search.trim() || cad !== "all" ? "these" : "all"} ({mappable})
+        <Button size="sm" icon="route" onClick={drawMap} disabled={mappable === 0}>
+          Draw map of {search.trim() || cad !== "all" ? "these" : "all"} ({mappable})
         </Button>
       )}
 
@@ -201,10 +191,10 @@ export default function DistrictPage() {
 
       {groups.map((g) => (
         <section key={g.key} className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
-            {g.label} ({g.items.length})
-          </h2>
-          <ul className="space-y-3">
+          <SectionLabel>
+            {g.label} · {g.items.length}
+          </SectionLabel>
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
             {g.items.map((p) => (
               <PlaceCard
                 key={p.id}
@@ -228,12 +218,16 @@ export default function DistrictPage() {
           title={
             places.length === 0
               ? isUnassigned
-                ? "Nothing left to sort."
+                ? "Nothing left to sort"
                 : "No locations in this district yet"
-              : "No locations match your search."
+              : "No locations match your search"
           }
           action={
-            places.length === 0 && !isUnassigned && !readOnly ? <ButtonLink href="/folders/single">📍 Add a single location</ButtonLink> : undefined
+            places.length === 0 && !isUnassigned && !readOnly ? (
+              <ButtonLink href="/folders/single" icon="plus" variant="primary">
+                Add a single location
+              </ButtonLink>
+            ) : undefined
           }
         />
       )}

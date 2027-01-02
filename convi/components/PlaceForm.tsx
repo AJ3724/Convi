@@ -2,7 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useDialogs } from "@/components/ui/Dialogs";
-import { buttonClass, inputClass } from "@/components/ui/styles";
+import { buttonClass, cx, inputClass } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
+import { ErrorText } from "@/components/ui/Display";
 import { AREAS, DISTRICTS } from "@/lib/areas";
 import {
   cleanName,
@@ -18,17 +20,18 @@ import type { FolderRef, PlaceFormValues } from "@/lib/places";
 
 const field = inputClass;
 const selectField = inputClass;
-const btn = buttonClass("secondary");
+const btn = buttonClass("secondary", "lg");
 
 type Props = {
   initial?: Partial<PlaceFormValues>;
   submitLabel: string;
   onSubmit: (v: PlaceFormValues) => Promise<string | null>; // returns an error message, or null
   onCancel?: () => void;
+  inSheet?: boolean; // the Save bar sticks to the sheet bottom instead of above the bottom bar
   folders?: FolderRef[]; // shows a Folder select so the place can be moved
 };
 
-export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, folders }: Props) {
+export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, folders, inSheet = false }: Props) {
   const init = initial ?? {};
   const { list: custom } = useCustomCadasters();
   const dialogs = useDialogs();
@@ -86,7 +89,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
       const r = { lat: String(coords.lat), lng: String(coords.lng) };
       setLat(r.lat);
       setLng(r.lng);
-      setHint("Coordinates found ✓");
+      setHint("Coordinates found.");
       return r;
     }
     setLat("");
@@ -157,9 +160,9 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Map link</span>
+    <form onSubmit={submit} className="space-y-4">
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Map link</span>
         <input
           className={field}
           placeholder="Google Maps link (or coordinates)"
@@ -168,11 +171,11 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
           onBlur={readLink}
           inputMode="url"
         />
-        {hint && <span className="block text-xs text-muted">{hint}</span>}
+        {hint && <span className="block text-[13px] text-muted">{hint}</span>}
       </label>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">District</span>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">District</span>
         <select
           className={selectField}
           value={district}
@@ -191,8 +194,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
       </label>
 
       <div className="space-y-1">
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">Cadaster</span>
+        <label className="block space-y-1.5">
+          <span className="text-sm font-semibold text-ink-2">Cadaster</span>
           <input
             className={field}
             required
@@ -211,7 +214,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
 
         {showList && (
           <ul
-            className="max-h-64 overflow-y-auto rounded-lg border border-line bg-surface"
+            className="max-h-64 divide-y divide-divider overflow-y-auto rounded-xl border border-line bg-surface"
             onMouseDown={(e) => e.preventDefault()}
           >
             {suggestions.map((s) => (
@@ -219,34 +222,35 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
                 <button
                   type="button"
                   onClick={() => pick(s)}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left hover:bg-ground"
+                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 text-left text-[15px] hover:bg-ground"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="break-words">{s.cadaster}</span>
                     {s.custom && (
-                      <span className="shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-medium text-primary-ink">
-                        yours
+                      <span className="shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-semibold text-primary-ink">
+                        added
                       </span>
                     )}
                   </span>
-                  {!district && <span className="shrink-0 text-xs text-muted">{s.district}</span>}
+                  {!district && <span className="shrink-0 text-[13px] text-muted">{s.district}</span>}
                 </button>
               </li>
             ))}
             {suggestions.length === 0 && (
-              <li className="px-3 py-2 text-sm text-muted">No similar cadaster in the list.</li>
+              <li className="px-3.5 py-2.5 text-sm text-muted">No similar cadaster in the list.</li>
             )}
             {district && !exact && (
-              <li className="border-t border-line">
+              <li>
                 <button
                   type="button"
                   onClick={() => {
                     setCustomOk(true);
                     setOpen(false);
                   }}
-                  className="flex min-h-11 w-full items-center px-3 text-left text-sm text-primary hover:bg-ground"
+                  className="flex min-h-11 w-full items-center gap-2 px-3.5 text-left text-sm font-semibold text-primary-ink hover:bg-ground"
                 >
-                  ➕ Use “{typed}” as a new cadaster in {district}
+                  <Icon name="plus" size={18} />
+                  Use “{typed}” as a new cadaster in {district}
                 </button>
               </li>
             )}
@@ -254,11 +258,11 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         )}
 
         {!showList && typed && (
-          <p className={`text-xs ${exact || customOk ? "text-muted" : "text-attn"}`}>
+          <p className={`text-[13px] ${exact || customOk ? "text-muted" : "text-attn"}`}>
             {exact
               ? exactIsCustom
-                ? "✓ From your cadasters"
-                : "✓ From the list"
+                ? "From the added cadasters"
+                : "From the list"
               : customOk
               ? `Will be saved as a new cadaster in ${district} and suggested next time`
               : district
@@ -268,8 +272,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         )}
       </div>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Location name</span>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Location name</span>
         <input
           className={field}
           required
@@ -279,8 +283,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         />
       </label>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Destination name</span>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Destination name</span>
         <input
           className={field}
           placeholder="Optional"
@@ -289,8 +293,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         />
       </label>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Comment</span>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Comment</span>
         <textarea
           className={`${field} resize-none`}
           rows={2}
@@ -300,8 +304,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         />
       </label>
 
-      <label className="block space-y-1">
-        <span className="text-sm font-medium">Phone</span>
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Phone</span>
         <input
           className={field}
           type="tel"
@@ -312,11 +316,11 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         />
       </label>
 
-      <div className="space-y-1">
-        <span className="text-sm font-medium">Latitude and longitude</span>
+      <div className="space-y-1.5">
+        <span className="text-sm font-semibold text-ink-2">Latitude and longitude</span>
         <div className="grid grid-cols-2 gap-2">
           <input
-            className={`${field} ${manual ? "" : "opacity-70"}`}
+            className={cx(field, !manual && "bg-ground text-ink-2")}
             readOnly={!manual}
             inputMode="decimal"
             placeholder="Latitude (automatic)"
@@ -324,7 +328,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
             onChange={(e) => setLat(e.target.value)}
           />
           <input
-            className={`${field} ${manual ? "" : "opacity-70"}`}
+            className={cx(field, !manual && "bg-ground text-ink-2")}
             readOnly={!manual}
             inputMode="decimal"
             placeholder="Longitude (automatic)"
@@ -334,7 +338,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         </div>
         <button
           type="button"
-          className="min-h-11 text-sm text-primary-ink underline"
+          className="min-h-11 text-sm font-semibold text-primary-ink hover:underline"
           onClick={() => {
             if (manual) lastRead.current = ""; // re-read the link on the next save
             setManual(!manual);
@@ -345,8 +349,8 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
       </div>
 
       {folders && (
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">Folder</span>
+        <label className="block space-y-1.5">
+          <span className="text-sm font-semibold text-ink-2">Folder</span>
           <select
             className={selectField}
             value={folderId}
@@ -355,24 +359,29 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
             <option value="">No folder (single location)</option>
             {folders.map((f) => (
               <option key={f.id} value={f.id}>
-                📁 {f.name}
+                {f.name}
               </option>
             ))}
           </select>
         </label>
       )}
 
-      {error && <p className="text-sm text-danger">{error}</p>}
+      <ErrorText>{error}</ErrorText>
 
-      <div className="flex gap-2">
-        <button disabled={busy} aria-busy={busy || undefined} className={`${buttonClass("primary", "lg")} flex-1`}>
-          {busy ? "Saving..." : submitLabel}
-        </button>
+      <div
+        className={cx(
+          "sticky z-10 -mx-1 flex gap-2 bg-surface px-1 py-3",
+          inSheet ? "-bottom-4" : "bottom-[var(--nav-h)] border-t border-divider"
+        )}
+      >
         {onCancel && (
-          <button type="button" className={btn} onClick={onCancel}>
+          <button type="button" className={cx(btn, "flex-1")} onClick={onCancel}>
             Cancel
           </button>
         )}
+        <button disabled={busy} aria-busy={busy || undefined} className={cx(buttonClass("primary", "lg"), "flex-[2]")}>
+          {busy ? "Saving..." : submitLabel}
+        </button>
       </div>
     </form>
   );

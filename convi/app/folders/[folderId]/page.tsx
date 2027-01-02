@@ -40,5 +40,5 @@ export default function FolderPage() {
     );
   }
 
-  return <PlaceCollection folderId={folderId} title={q.data?.name ?? ""} icon="folder" backHref="/folders/regular" />;
+  return <PlaceCollection folderId={folderId} title={q.data?.name ?? ""} backHref="/folders/regular" />;
 }

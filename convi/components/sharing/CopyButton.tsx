@@ -69,8 +69,8 @@ export default function CopyButton({
   }
 
   return (
-    <Button onClick={copy} loading={busy} loadingText="Copying..." className="w-full sm:w-auto">
-      📥 {label}
+    <Button icon="download" onClick={copy} loading={busy} loadingText="Copying..." className="w-full sm:w-auto">
+      {label}
     </Button>
   );
 }

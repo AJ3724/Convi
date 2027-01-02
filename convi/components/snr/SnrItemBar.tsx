@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cx } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
+import { ListRow } from "@/components/ui/List";
+import { Banner } from "@/components/ui/Display";
 import SendSheet, { type SendItem } from "@/components/snr/SendSheet";
 import ChangesSheet from "@/components/snr/ChangesSheet";
 import HistorySheet from "@/components/snr/HistorySheet";
@@ -15,7 +18,7 @@ import type { Kind } from "@/lib/snr/kinds";
 
 // The marker shown on one of my items: who it's linked with and what's waiting
 export function linkText(l: LinkInfo) {
-  const parts = [`🔗 Linked with ${l.peer_name}`];
+  const parts = [`Linked with ${l.peer_name}`];
   if (l.waiting) parts.push(`${l.waiting} change${l.waiting === 1 ? "" : "s"} waiting`);
   else if (l.changed) parts.push("you have changes to send");
   if (l.outgoing) parts.push("sent, waiting for review");
@@ -32,9 +35,10 @@ export function LinkMarker({ states, id }: { states: ItemStates; id: string }) {
       {links.map((l) => (
         <span
           key={l.link_id}
-          className={cx("block text-xs", l.waiting ? "font-medium text-attn-strong " : "text-primary-ink ")}
+          className={cx("mt-0.5 flex items-center gap-1 text-[13px]", l.waiting ? "font-semibold text-attn" : "text-primary-ink")}
         >
-          {linkText(l)}
+          <Icon name="link" size={14} />
+          <span className="min-w-0 truncate">{linkText(l)}</span>
         </span>
       ))}
     </>
@@ -47,8 +51,8 @@ export function SendManyButton({ states, choices }: { states: ItemStates; choice
   if (!states.enabled || choices.length === 0) return null;
   return (
     <>
-      <Button className="shrink-0" onClick={() => setOpen(true)} aria-label="Send copies to someone">
-        📨 Send…
+      <Button size="sm" icon="send" className="shrink-0" onClick={() => setOpen(true)} aria-label="Send copies to someone">
+        Send
       </Button>
       {open && (
         <SendSheet
@@ -125,17 +129,22 @@ export default function SnrItemBar({
           type="button"
           onClick={() => setOpenLink(l)}
           className={cx(
-            "inline-flex min-h-11 max-w-full items-center rounded-full border px-3 text-left text-sm",
-            l.waiting
-              ? "border-attn bg-attn-tint text-attn-strong  "
-              : "border-primary-tint bg-primary-tint text-primary-ink   "
+            "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-left text-sm font-semibold",
+            l.waiting ? "border-attn-line bg-attn-tint text-attn-strong" : "border-primary/30 bg-primary-tint text-primary-ink"
           )}
         >
+          <Icon name="link" size={16} />
           <span className="truncate">{linkText(l)}</span>
         </button>
       ))}
-      <Button onClick={() => setSending(true)}>📨 Send a copy</Button>
-      {versions > 0 && <Button onClick={() => setHistory(true)}>🕘 History</Button>}
+      <Button size="sm" icon="send" onClick={() => setSending(true)}>
+        Send a copy
+      </Button>
+      {versions > 0 && (
+        <Button size="sm" variant="ghost" icon="history" onClick={() => setHistory(true)}>
+          History
+        </Button>
+      )}
 
       {sending && <SendSheet open onClose={() => { setSending(false); refresh(); }} items={[{ kind, id, title, scope, meta }]} />}
       {history && <HistorySheet kind={kind} itemId={id} title={title} onClose={() => setHistory(false)} onRestored={() => { refresh(); onItemChanged?.(); }} />}
@@ -144,31 +153,30 @@ export default function SnrItemBar({
         <Sheet
           open
           onClose={() => setOpenLink(null)}
-          title={`🔗 “${title}”`}
-          description={`${openLink.i_sent_it ? "You sent this to" : "You received this from"} ${openLink.peer_name}. Each of you has your own copy; you can send each other changes to review.`}
+          title={`“${title}”`}
+          description={`${openLink.i_sent_it ? "Sent to" : "Received from"} ${openLink.peer_name}. You each have your own copy.`}
         >
-          {!openLink.peer_active && (
-            <p className="text-sm text-muted">{openLink.peer_name}&apos;s account isn&apos;t available right now.</p>
-          )}
-          <div className="grid gap-2">
+          {!openLink.peer_active && <Banner>{openLink.peer_name}&apos;s account isn&apos;t available right now.</Banner>}
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line">
             {openLink.waiting > 0 && (
-              <ButtonLink variant="primary" href="/sharing?tab=received">
-                Review changes ({openLink.waiting} waiting)
-              </ButtonLink>
+              <ListRow
+                icon="inbox"
+                iconTone="attn"
+                title="Review changes"
+                sub={`${openLink.waiting} waiting`}
+                href="/sharing?tab=received"
+              />
             )}
-            <Button
-              variant={openLink.waiting ? "secondary" : "primary"}
+            <ListRow
+              icon="send"
+              title={`Send my changes to ${openLink.peer_name}`}
               onClick={() => {
                 setChanges(openLink);
                 setOpenLink(null);
               }}
-            >
-              ✏️ Send my changes to {openLink.peer_name}
-            </Button>
-            <Button variant="danger" onClick={() => unlink(openLink)}>
-              Unlink
-            </Button>
-          </div>
+            />
+            <ListRow icon="unlink" danger chevron={false} title="Unlink" onClick={() => unlink(openLink)} />
+          </ul>
         </Sheet>
       )}
     </div>
