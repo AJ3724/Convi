@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useMe } from "@/lib/me";
-import { Button } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Controls";
+import { IconBadge } from "@/components/ui/Icon";
+import { ErrorText } from "@/components/ui/Display";
 
 type Status = "checking" | "unsupported" | "off" | "on" | "denied" | "working";
 
@@ -88,40 +90,41 @@ export default function EnableNotifications() {
     }
   }
 
-  const box = "rounded-2xl border border-line  p-4 space-y-2";
-
   if (status === "checking") return null;
   // while viewing someone else's data, this device must not subscribe to their reminders
   if (me.acting) return null;
 
-  return (
-    <div className={box}>
-      <p className="font-semibold">🔔 Reminder notifications</p>
+  const sub =
+    status === "unsupported"
+      ? "Not supported here. On iPhone, add Convi to the Home Screen first."
+      : status === "denied"
+        ? "Blocked. Allow notifications in the site settings, then reload."
+        : status === "on"
+          ? "On for this device"
+          : status === "working"
+            ? "Working..."
+            : "Off for this device";
 
-      {status === "unsupported" && (
-        <p className="text-sm text-muted">
-          This browser can&apos;t do push notifications. On iPhone, add Convi to
-          your Home Screen from Safari first, then open it from there.
-        </p>
-      )}
-      {status === "denied" && (
-        <p className="text-sm text-muted">
-          Notifications are blocked. Allow them in your browser&apos;s site
-          settings, then reload.
-        </p>
-      )}
-      {(status === "off" || status === "working") && (
-        <Button variant="primary" onClick={enable} loading={status === "working"} loadingText="Working...">
-          Enable on this device
-        </Button>
-      )}
-      {status === "on" && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-primary-ink">Enabled on this device ✓</p>
-          <Button onClick={disable}>Turn off</Button>
+  return (
+    <div className="rounded-2xl border border-line bg-surface">
+      <div className="flex min-h-16 items-center gap-3 px-4 py-2.5">
+        <IconBadge name="bell" tone="neutral" size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold text-ink">Reminder notifications</p>
+          <p className="text-[13px] text-muted">{sub}</p>
+        </div>
+        <Switch
+          label="Reminder notifications on this device"
+          checked={status === "on"}
+          disabled={status === "unsupported" || status === "denied" || status === "working"}
+          onChange={(v) => (v ? enable() : disable())}
+        />
+      </div>
+      {error && (
+        <div className="border-t border-divider px-4 py-2.5">
+          <ErrorText>{error}</ErrorText>
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
