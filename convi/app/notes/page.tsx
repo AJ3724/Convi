@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "@/components/AppLink";
 import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
@@ -11,11 +10,15 @@ import LinksList from "@/components/notes/LinksList";
 import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { SearchField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { ListRow } from "@/components/ui/List";
+import { OverflowMenu, SegmentedControl } from "@/components/ui/Controls";
+import { ColorIcon } from "@/components/ui/ColorIcon";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
+import NameColorSheet from "@/components/NameColorSheet";
 
 type Book = { id: string; title: string; color: string };
 type NotesSection = "books" | "links";
@@ -24,9 +27,9 @@ export default function NotesPage() {
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
   const toast = useToast();
-  const [title, setTitle] = useState("");
-  const [color, setColor] = useState("#6366f1");
-  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addingLink, setAddingLink] = useState(false);
+  const [search, setSearch] = useState("");
   const readOnly = useReadOnly();
   const snrStates = useItemStates("book");
   // only the shown owner's rows (mine, or the person I'm viewing)
@@ -57,20 +60,18 @@ export default function NotesPage() {
   });
   const list = books.data ?? [];
 
-  async function addBook(e: React.FormEvent) {
-    e.preventDefault();
-    const t = title.trim();
-    if (!t) return;
-    setBusy(true);
+  async function addBook(t: string, color: string) {
     const { data, error } = await supabase
       .from("books")
       .insert({ title: t, color, position: list.length })
       .select("id, title, color")
       .single();
-    setBusy(false);
-    if (error || !data) return toast.error(error?.message ?? "Could not create the book.");
+    if (error || !data) {
+      toast.error(error?.message ?? "Could not create the book.");
+      return false;
+    }
     books.mutate((l) => [...l, data as Book]);
-    setTitle("");
+    return true;
   }
 
   async function removeBook(b: Book) {
@@ -87,103 +88,92 @@ export default function NotesPage() {
     toast.success("Book deleted.");
   }
 
+  const q = search.trim().toLowerCase();
+  const shown = q ? list.filter((b) => b.title.toLowerCase().includes(q)) : list;
+
   return (
     <main className={pageClass}>
-      <PageHeader title="Notes" back="/dashboard" />
+      <PageHeader
+        title="Notes"
+        actions={
+          !readOnly && (
+            <Button variant="primary" icon="plus" onClick={() => (section === "books" ? setAdding(true) : setAddingLink(true))}>
+              {section === "books" ? "Book" : "Link"}
+            </Button>
+          )
+        }
+      />
 
-      <div role="tablist" aria-label="Notes" className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
-        {(
-          [
-            ["books", "📖 Books"],
-            ["links", "🔗 Links"],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            id={`notes-tab-${id}`}
-            aria-selected={section === id}
-            aria-controls={`notes-panel-${id}`}
-            onClick={() => choose(id)}
-            className={cx("min-h-11 rounded-lg px-2 font-medium", section === id ? "bg-surface  " : "text-muted")}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Notes"
+        value={section}
+        onChange={choose}
+        items={[
+          { id: "books", label: "Books" },
+          { id: "links", label: "Links" },
+        ]}
+      />
 
       {section === "links" && (
-        <section id="notes-panel-links" role="tabpanel" aria-labelledby="notes-tab-links">
-          <LinksList />
+        <section role="tabpanel" aria-label="Links">
+          <LinksList adding={addingLink} onAdding={setAddingLink} />
         </section>
       )}
 
       {section === "books" && (
-      <section id="notes-panel-books" role="tabpanel" aria-labelledby="notes-tab-books" className="space-y-4">
-      {!readOnly && (
-      <form onSubmit={addBook} className="flex items-end gap-2">
-        <TextField
-          label="New book title"
-          hideLabel
-          className="min-w-0 flex-1"
-          placeholder="New book title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <input
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="h-11 w-12 shrink-0 rounded-lg border border-line bg-transparent p-1"
-          aria-label="Book color"
-        />
-        <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!title.trim()}>
-          + Add
-        </Button>
-      </form>
-      )}
+        <section role="tabpanel" aria-label="Books" className="space-y-4">
+          {!readOnly && (
+            <NameColorSheet open={adding} onClose={() => setAdding(false)} title="New book" label="Book title" placeholder="e.g. Site visits" onSubmit={addBook} />
+          )}
 
-      <ErrorText>{books.error}</ErrorText>
+          <ErrorText>{books.error}</ErrorText>
 
-      {books.loading ? (
-        <ListSkeleton rows={4} className="h-16" />
-      ) : list.length === 0 ? (
-        !books.error && (
-          <EmptyState icon="notes" title="No books yet">
-            {readOnly ? null : "Type a title above and tap + Add to create your first book."}
-          </EmptyState>
-        )
-      ) : (
-        <>
-        {!readOnly && (
-          <div className="flex justify-end">
-            <SendManyButton states={snrStates} choices={list.map((b) => ({ kind: "book" as const, id: b.id, title: b.title }))} />
-          </div>
-        )}
-        <ul className="space-y-3">
-          {list.map((b) => (
-            <li
-              key={b.id}
-              className={`${cardClass} flex items-center gap-2 p-2 pl-4`}
-              style={{ borderLeft: `8px solid ${b.color}` }}
-            >
-              <Link href={`/notes/${b.id}`} className="flex min-h-11 min-w-0 flex-1 items-center font-semibold">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">📖 {b.title}</span>
-                  <LinkMarker states={snrStates} id={b.id} />
-                </span>
-              </Link>
+          {list.length > 5 && <SearchField label="Search books" placeholder="Search books" value={search} onChange={setSearch} />}
+
+          {books.loading ? (
+            <ListSkeleton rows={4} />
+          ) : list.length === 0 ? (
+            !books.error && (
+              <EmptyState
+                icon="notes"
+                title="No books yet"
+                action={
+                  !readOnly && (
+                    <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                      New book
+                    </Button>
+                  )
+                }
+              />
+            )
+          ) : (
+            <>
               {!readOnly && (
-                <Button variant="danger" onClick={() => removeBook(b)} aria-label={`Delete ${b.title}`}>
-                  Delete
-                </Button>
+                <SendManyButton states={snrStates} choices={list.map((b) => ({ kind: "book" as const, id: b.id, title: b.title }))} />
               )}
-            </li>
-          ))}
-        </ul>
-        </>
-      )}
-      </section>
+              <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+                {shown.map((b) => (
+                  <ListRow
+                    key={b.id}
+                    icon={<ColorIcon name="notes" color={b.color} />}
+                    title={b.title}
+                    sub={<LinkMarker states={snrStates} id={b.id} />}
+                    href={`/notes/${b.id}`}
+                    trailing={
+                      !readOnly && (
+                        <OverflowMenu
+                          label={`More actions for ${b.title}`}
+                          title={b.title}
+                          items={[{ label: "Delete book", icon: "trash", danger: true, onClick: () => removeBook(b) }]}
+                        />
+                      )
+                    }
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       )}
     </main>
   );

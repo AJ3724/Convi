@@ -7,12 +7,14 @@ import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
 import { useReadOnly } from "@/lib/viewing";
 import { copyText } from "@/lib/places";
-import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { Button, IconButton } from "@/components/ui/Button";
+import { SearchField, TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { ListRow } from "@/components/ui/List";
+import { OverflowMenu } from "@/components/ui/Controls";
+import { Sheet } from "@/components/ui/Sheet";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass } from "@/components/ui/styles";
 
 type SavedLink = { id: string; title: string; url: string; created_at: string };
 
@@ -43,7 +45,8 @@ const hostOf = (url: string) => {
 
 // Notes → Links: save a web link with a title, open it, copy it, delete it.
 // While viewing someone else's Notes it is read-only (open and copy only).
-export default function LinksList() {
+// adding / onAdding: the "New link" sheet, opened from the Notes header
+export default function LinksList({ adding, onAdding }: { adding: boolean; onAdding: (open: boolean) => void }) {
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
   const toast = useToast();
@@ -87,6 +90,7 @@ export default function LinksList() {
     q.mutate((l) => [data as SavedLink, ...l]);
     setTitle("");
     setUrl("");
+    onAdding(false);
     toast.success("Link saved.");
   }
 
@@ -107,67 +111,87 @@ export default function LinksList() {
   return (
     <div className="space-y-4">
       {!readOnly && (
-        <form onSubmit={add} className={`${cardClass} space-y-3 p-3`} noValidate>
-          <TextField label="Title" placeholder="e.g. Municipality website" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-          <TextField
-            label="Link"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="https://…"
-            maxLength={2000}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <ErrorText>{formError}</ErrorText>
-          <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!title.trim() || !url.trim()}>
-            + Save link
-          </Button>
-        </form>
+        <Sheet
+          open={adding}
+          onClose={() => onAdding(false)}
+          title="New link"
+          footer={
+            <>
+              <Button className="flex-1" onClick={() => onAdding(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="new-link-form" variant="primary" className="flex-1" loading={busy} disabled={!title.trim() || !url.trim()}>
+                Save link
+              </Button>
+            </>
+          }
+        >
+          <form id="new-link-form" onSubmit={add} className="space-y-4" noValidate>
+            <TextField data-autofocus label="Title" placeholder="e.g. Municipality website" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <TextField
+              label="Link"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="https://…"
+              maxLength={2000}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <ErrorText>{formError}</ErrorText>
+          </form>
+        </Sheet>
       )}
 
       <ErrorText>{q.error}</ErrorText>
 
-      {list.length > 5 && (
-        <TextField label="Search links" hideLabel type="search" placeholder="Search links" value={search} onChange={(e) => setSearch(e.target.value)} />
-      )}
+      {list.length > 5 && <SearchField label="Search links" placeholder="Search links" value={search} onChange={setSearch} />}
 
       {q.loading ? (
-        <ListSkeleton rows={3} className="h-16" />
+        <ListSkeleton rows={3} />
       ) : list.length === 0 ? (
         !q.error && (
-          <EmptyState icon="link" title="No links yet">
-            {readOnly ? null : "Add a title and a link above, then tap Save link."}
-          </EmptyState>
+          <EmptyState
+            icon="link"
+            title="No links yet"
+            action={
+              !readOnly && (
+                <Button variant="primary" icon="plus" onClick={() => onAdding(true)}>
+                  New link
+                </Button>
+              )
+            }
+          />
         )
       ) : shown.length === 0 ? (
-        <p className="text-sm text-muted">No links match your search.</p>
+        <p className="px-1 text-sm text-muted">No links match your search.</p>
       ) : (
-        <ul className="space-y-2">
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
           {shown.map((l) => (
-            <li key={l.id} className={`${cardClass} flex flex-wrap items-center gap-2 p-2 pl-3`}>
-              <a
-                href={l.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex min-h-11 min-w-0 flex-1 basis-40 flex-col justify-center"
-              >
-                <span className="block truncate font-semibold">🔗 {l.title}</span>
-                <span className="block truncate text-xs text-muted">{hostOf(l.url)}</span>
-              </a>
-              <div className="flex shrink-0 gap-2">
-                <Button onClick={() => copy(l)} aria-label={`Copy the link of ${l.title}`}>
-                  📋 Copy
-                </Button>
-                {!readOnly && (
-                  <Button variant="danger" onClick={() => remove(l)} aria-label={`Delete ${l.title}`}>
-                    Delete
-                  </Button>
-                )}
-              </div>
-            </li>
+            <ListRow
+              key={l.id}
+              icon="link"
+              iconTone="neutral"
+              title={l.title}
+              sub={hostOf(l.url)}
+              href={l.url}
+              external
+              chevron={false}
+              trailing={
+                <>
+                  <IconButton icon="copy" label={`Copy the link of ${l.title}`} onClick={() => copy(l)} />
+                  {!readOnly && (
+                    <OverflowMenu
+                      label={`More actions for ${l.title}`}
+                      title={l.title}
+                      items={[{ label: "Delete link", icon: "trash", danger: true, onClick: () => remove(l) }]}
+                    />
+                  )}
+                </>
+              }
+            />
           ))}
         </ul>
       )}
