@@ -8,12 +8,14 @@ import AccessSettings from "@/components/sharing/AccessSettings";
 import SharedWithMe from "@/components/sharing/SharedWithMe";
 import SendReview, { snrCounts, useSnrOverview } from "@/components/snr/SendReview";
 import ShareWizard from "@/components/sharing/ShareWizard";
-import { Button } from "@/components/ui/Button";
+import { Button, IconButton } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
-import { Badge, EmptyState, ListSkeleton } from "@/components/ui/Display";
+import { Avatar, Badge, Banner, EmptyState, ListSkeleton, SectionLabel } from "@/components/ui/Display";
+import { SegmentedControl, Tabs } from "@/components/ui/Controls";
+import { ListRow } from "@/components/ui/List";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { clearQueryCache, useCachedQuery } from "@/lib/useCachedQuery";
@@ -21,30 +23,60 @@ import { isMigrationMsg, sharing, type InvitationForMe, type MyInvitation, type 
 import { sectionList } from "@/lib/sharing/kinds";
 import { clearSnrCache } from "@/lib/snr/client";
 
-type Tab = "with-me" | "received" | "sent" | "linked" | "settings" | "groups";
-const TABS: Tab[] = ["with-me", "received", "sent", "linked", "settings", "groups"];
+// Four tabs; Send & review holds Received, Sent and Linked. Old ?tab= values keep working.
+type Tab = "with-me" | "access" | "groups" | "snr";
+type Copies = "received" | "sent" | "linked";
+const FROM_URL: Record<string, [Tab, Copies?]> = {
+  "with-me": ["with-me"],
+  access: ["access"],
+  settings: ["access"],
+  groups: ["groups"],
+  snr: ["snr"],
+  received: ["snr", "received"],
+  send: ["snr", "received"],
+  sent: ["snr", "sent"],
+  linked: ["snr", "linked"],
+};
 type Data = { overview: Overview; invitations: MyInvitation[]; forMe: InvitationForMe[] };
 
-const ROLE_TONE = { owner: "indigo", admin: "amber", member: "gray" } as const;
+const ROLE_TONE = { owner: "primary", admin: "neutral", member: "neutral" } as const;
 
 export default function SharingPage() {
   const me = useMe();
   const dialogs = useDialogs();
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("with-me");
+  const [tab, setTabState] = useState<Tab>("with-me");
+  const [copies, setCopiesState] = useState<Copies>("received");
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
+  const [newGroup, setNewGroup] = useState(false);
   const [busy, setBusy] = useState("");
   const [inviting, setInviting] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
 
-  // ?tab=received (from a notification or a link) opens that tab; older links say ?tab=send
+  // ?tab=received (from a notification or a link) opens Send & review › Received; older links say ?tab=send
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("tab");
-    const t = (raw === "send" ? "received" : raw) as Tab | null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (t && TABS.includes(t)) setTab(t);
+    const hit = raw ? FROM_URL[raw] : undefined;
+    if (!hit) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once after mount
+    setTabState(hit[0]);
+    if (hit[1]) setCopiesState(hit[1]);
   }, []);
+  // keep the open tab in the address, so Back returns to it
+  const remember = (t: Tab, c: Copies) => {
+    const u = new URL(window.location.href);
+    u.searchParams.set("tab", t === "snr" ? c : t);
+    window.history.replaceState(window.history.state, "", u);
+  };
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    remember(t, copies);
+  };
+  const setCopies = (c: Copies) => {
+    setCopiesState(c);
+    remember("snr", c);
+  };
 
   // copies: received, sent and linked (one cached request; empty before the migration)
   const so = useSnrOverview(me.status === "ready" && !me.acting);
@@ -63,15 +95,13 @@ export default function SharingPage() {
   };
 
   const d = q.data;
-  const tabs: { id: Tab; label: string; count?: number }[] = [
+  const tabs: { id: Tab; label: string; count?: number; countLabel?: string }[] = [
     { id: "with-me", label: "Shared with me" },
-    { id: "received", label: "Received", count: counts.received },
-    { id: "sent", label: "Sent", count: counts.sent },
-    { id: "linked", label: "Linked", count: counts.linked },
-    { id: "settings", label: "My access settings", count: d?.overview.requests_in.length },
-    { id: "groups", label: "Groups", count: d?.overview.groups.length },
+    { id: "access", label: "My access", count: d?.overview.requests_in.length, countLabel: "requests" },
+    { id: "groups", label: "Groups" },
+    { id: "snr", label: "Send & review", count: counts.received, countLabel: "waiting" },
   ];
-  const isCopies = tab === "received" || tab === "sent" || tab === "linked";
+  const isCopies = tab === "snr";
 
   async function respond(i: InvitationForMe, accept: boolean) {
     if (!accept) {
@@ -96,6 +126,7 @@ export default function SharingPage() {
   async function createGroup(e: React.FormEvent) {
     e.preventDefault();
     if (!groupName.trim()) return;
+    setNewGroup(false);
     setBusy("group");
     const r = await api<{ id: string }>("/api/sharing/groups", { method: "POST", body: { name: groupName } });
     setBusy("");
@@ -109,9 +140,9 @@ export default function SharingPage() {
   if (me.acting) {
     return (
       <main className={pageClass}>
-        <PageHeader title="👥 Sharing" back="/dashboard" />
-        <EmptyState icon="🔒" title="Sharing is private to each user.">
-          Exit &quot;Open as user&quot; to manage your own sharing. Administrators can&apos;t see or change what users share.
+        <PageHeader title="Sharing" />
+        <EmptyState icon="lock" title="Sharing is private to each user">
+          Exit &quot;Open as user&quot; first. Administrators can&apos;t see or change what users share.
         </EmptyState>
       </main>
     );
@@ -121,49 +152,49 @@ export default function SharingPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="👥 Sharing" back="/dashboard" />
+      <PageHeader
+        title="Sharing"
+        actions={
+          d && (
+            <>
+              <IconButton icon="userPlus" label="Invite a person" variant="secondary" onClick={() => setInviting(true)} />
+              <Button variant="primary" icon="send" onClick={() => setWizardOpen(true)}>
+                Share
+              </Button>
+            </>
+          )
+        }
+      />
 
-      {d && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Button variant="primary" size="lg" className="w-full" onClick={() => setWizardOpen(true)}>
-            📤 Share with a person
-          </Button>
-          <Button size="lg" className="w-full" onClick={() => setInviting(true)}>
-            ➕ Invite a person
-          </Button>
-        </div>
-      )}
-
-      {q.error && (
-        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          {isMigrationMsg(q.error) ? q.error : `Could not load sharing: ${q.error}`}
-        </p>
-      )}
+      {q.error && <Banner tone="attn">{isMigrationMsg(q.error) ? q.error : `Could not load sharing: ${q.error}`}</Banner>}
 
       {d && d.forMe.length > 0 && (
         <section className="space-y-2" aria-labelledby="for-you">
-          <h2 id="for-you" className="font-semibold">
-            Invitations for you <Badge tone="amber">{d.forMe.length}</Badge>
-          </h2>
+          <SectionLabel id="for-you">Invitations for you · {d.forMe.length}</SectionLabel>
           {d.forMe.map((i) => (
-            <div key={i.invitation_id} className={cx(cardClass, "space-y-2 border-amber-400 p-3")}>
-              <p>
-                <strong>{i.inviter_name}</strong>{" "}
-                {i.type === "group" ? (
-                  <>invites you to join the group <strong>{i.group_name}</strong>.</>
-                ) : (
-                  <>
-                    wants to connect. You&apos;ll be able to see: <strong>{sectionList(i.sections)}</strong>.
-                  </>
-                )}
-              </p>
-              <p className="text-xs text-muted">Accepting shows them nothing of yours. You choose that yourself, later.</p>
+            <div key={i.invitation_id} className="space-y-3 rounded-2xl border border-attn-line bg-surface p-4">
+              <div className="flex items-start gap-3">
+                <Avatar name={i.inviter_name} />
+                <p className="min-w-0 text-[15px] text-ink">
+                  <strong>{i.inviter_name}</strong>{" "}
+                  {i.type === "group" ? (
+                    <>
+                      invites you to <strong>{i.group_name}</strong>
+                    </>
+                  ) : (
+                    <>
+                      wants to connect. You&apos;ll see: <strong>{sectionList(i.sections)}</strong>
+                    </>
+                  )}
+                </p>
+              </div>
+              <p className="text-[13px] text-muted">Accepting shows them nothing of yours.</p>
               <div className="flex gap-2">
-                <Button variant="primary" className="flex-1" onClick={() => respond(i, true)} loading={busy === `inv:${i.invitation_id}`}>
-                  Accept
-                </Button>
                 <Button className="flex-1" onClick={() => respond(i, false)} disabled={busy === `inv:${i.invitation_id}`}>
                   Decline
+                </Button>
+                <Button variant="primary" className="flex-1" onClick={() => respond(i, true)} loading={busy === `inv:${i.invitation_id}`}>
+                  Accept
                 </Button>
               </div>
             </div>
@@ -171,92 +202,83 @@ export default function SharingPage() {
         </section>
       )}
 
-      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800 sm:grid-cols-6">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            id={`tab-${t.id}`}
-            onClick={() => setTab(t.id)}
-            className={cx(
-              "min-h-11 rounded-lg px-1 text-sm font-medium leading-tight",
-              tab === t.id ? "bg-white shadow dark:bg-zinc-950" : "text-muted"
-            )}
-          >
-            {t.label}
-            {t.count ? <span className="ml-1 text-xs">({t.count})</span> : null}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Sharing" items={tabs} value={tab} onChange={setTab} idPrefix="sharing" />
 
-      {q.loading && !isCopies && <ListSkeleton rows={3} className="h-16" />}
+      <section id="sharing-panel" role="tabpanel" aria-labelledby={`sharing-tab-${tab}`} className="space-y-4">
+        {q.loading && !isCopies && <ListSkeleton rows={3} />}
 
-      {isCopies && (
-        <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          <SendReview view={tab} />
-        </section>
-      )}
-
-      {d && tab === "with-me" && (
-        <section id="panel-with-me" role="tabpanel" aria-labelledby="tab-with-me">
-          <SharedWithMe overview={d.overview} onChanged={reload} />
-        </section>
-      )}
-
-      {d && tab === "settings" && (
-        <section id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
-          <AccessSettings overview={d.overview} invitations={d.invitations} onChanged={reload} />
-          <div className="mt-6 space-y-2">
-            <h2 className="text-lg font-semibold">Copies sent to me</h2>
-            <SendReview view="settings" />
-          </div>
-        </section>
-      )}
-
-      {d && tab === "groups" && (
-        <section id="panel-groups" role="tabpanel" aria-labelledby="tab-groups" className="space-y-4">
-          <form onSubmit={createGroup} className="flex items-end gap-2">
-            <TextField
-              label="New group name"
-              hideLabel
-              className="min-w-0 flex-1"
-              placeholder="New group name"
-              maxLength={60}
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
+        {isCopies && (
+          <>
+            <SegmentedControl
+              label="Send & review"
+              value={copies}
+              onChange={setCopies}
+              items={[
+                { id: "received", label: "Received", count: counts.received, countLabel: "waiting" },
+                { id: "sent", label: "Sent" },
+                { id: "linked", label: "Linked" },
+              ]}
             />
-            <Button type="submit" variant="primary" className="shrink-0" loading={busy === "group"}>
-              + Create
-            </Button>
-          </form>
-          {d.overview.groups.length === 0 ? (
-            <EmptyState icon="👥" title="No groups yet.">
-              Create a group and invite people with a link. Then, in My access settings, choose what the group may see of yours.
-            </EmptyState>
-          ) : (
-            <ul className="space-y-2">
-              {d.overview.groups.map((g) => (
-                <li key={g.id}>
-                  <button
+            <SendReview view={copies} />
+          </>
+        )}
+
+        {d && tab === "with-me" && <SharedWithMe overview={d.overview} onChanged={reload} />}
+
+        {d && tab === "access" && (
+          <>
+            <AccessSettings overview={d.overview} invitations={d.invitations} onChanged={reload} />
+            <div className="space-y-2 pt-2">
+              <SectionLabel>Copies sent to me</SectionLabel>
+              <SendReview view="settings" />
+            </div>
+          </>
+        )}
+
+        {d && tab === "groups" && (
+          <>
+            {newGroup ? (
+              <form onSubmit={createGroup} className="flex items-end gap-2">
+                <TextField
+                  label="New group name"
+                  hideLabel
+                  className="min-w-0 flex-1"
+                  placeholder="New group name"
+                  maxLength={60}
+                  autoFocus
+                  value={groupName}
+                  onChange={(e) => setGroupName(e.target.value)}
+                />
+                <Button type="submit" variant="primary" size="lg" className="shrink-0" loading={busy === "group"}>
+                  Create
+                </Button>
+              </form>
+            ) : (
+              <Button icon="plus" onClick={() => setNewGroup(true)}>
+                New group
+              </Button>
+            )}
+            {d.overview.groups.length === 0 ? (
+              <EmptyState icon="sharing" title="No groups yet">
+                Create a group and invite people with a link.
+              </EmptyState>
+            ) : (
+              <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+                {d.overview.groups.map((g) => (
+                  <ListRow
+                    key={g.id}
+                    icon="sharing"
+                    title={g.name}
+                    sub={`${g.members.length + 1} member${g.members.length === 0 ? "" : "s"}`}
+                    value={<Badge tone={ROLE_TONE[g.my_role]}>{g.my_role}</Badge>}
                     onClick={() => setOpenGroup(g.id)}
-                    className={cx(cardClass, "flex min-h-11 w-full items-center gap-2 p-3 text-left")}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">👥 {g.name}</span>
-                      <span className="block text-xs text-muted">
-                        {g.members.length + 1} member{g.members.length === 0 ? "" : "s"}
-                      </span>
-                    </span>
-                    <Badge tone={ROLE_TONE[g.my_role]}>{g.my_role}</Badge>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
+                  />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
 
       {inviting && <InviteSheet open={inviting} onClose={() => setInviting(false)} onDone={reload} />}
 
@@ -270,7 +292,7 @@ export default function SharingPage() {
             clearSnrCache();
             so.reload();
           }}
-          onOpenAccess={() => setTab("settings")}
+          onOpenAccess={() => setTab("access")}
         />
       )}
 

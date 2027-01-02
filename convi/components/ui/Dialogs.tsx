@@ -122,6 +122,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
         role="alertdialog"
         footer={
           <>
+            <Button variant="secondary" className="flex-1" onClick={() => close("cancel")}>
+              {cancelLabel}
+            </Button>
+            {altLabel && (
+              <Button className="flex-1" onClick={() => close("alt")}>
+                {altLabel}
+              </Button>
+            )}
             <Button
               variant={danger ? "dangerSolid" : "primary"}
               className="flex-1"
@@ -130,18 +138,10 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             >
               {confirmLabel}
             </Button>
-            {altLabel && (
-              <Button className="flex-1" onClick={() => close("alt")}>
-                {altLabel}
-              </Button>
-            )}
-            <Button variant="ghost" className="flex-1" onClick={() => close("cancel")}>
-              {cancelLabel}
-            </Button>
           </>
         }
       >
-        {o?.message && <div className="whitespace-pre-line break-words text-sm">{o.message}</div>}
+        {o?.message && <div className="whitespace-pre-line break-words text-[15px] text-ink-2">{o.message}</div>}
         {state?.kind === "prompt" && (
           <form
             onSubmit={(e) => {

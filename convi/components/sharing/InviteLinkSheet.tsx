@@ -25,35 +25,33 @@ export default function InviteLinkSheet({
       onClose={onClose}
       dismissable={false}
       title="Invitation link"
-      description="This link is shown only now. Send it privately; if it gets lost, create a new one."
+      description="Shown only now. Send it privately."
       footer={
         <Button variant="primary" className="flex-1" onClick={onClose}>
           Done
         </Button>
       }
     >
-      <p className="select-all break-all rounded-xl bg-gray-100 p-3 font-mono text-sm dark:bg-zinc-800">{url ?? ""}</p>
+      <p className="select-all break-all rounded-xl border border-line bg-ground px-3.5 py-3 font-mono text-[13px] text-ink">{url ?? ""}</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Button
+          icon={copied ? "check" : "copy"}
           onClick={async () => {
             if (url) setCopied(await copyText(url));
           }}
         >
-          {copied ? "Copied ✓" : "📋 Copy link"}
+          {copied ? "Copied" : "Copy link"}
         </Button>
-        <ButtonLink href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
-          💬 WhatsApp
+        <ButtonLink icon="message" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+          WhatsApp
         </ButtonLink>
         {canShare && (
-          <Button onClick={() => navigator.share({ title: "Convi invitation", text, url: url ?? undefined }).catch(() => undefined)}>
-            📤 Share…
+          <Button icon="send" onClick={() => navigator.share({ title: "Convi invitation", text, url: url ?? undefined }).catch(() => undefined)}>
+            Share
           </Button>
         )}
       </div>
-      <p className="text-sm text-muted">
-        Opening the link never shares anything by itself: the person sees what you share and must tap Accept. They
-        need a Convi account, which only the administrator can create.
-      </p>
+      <p className="text-[13px] text-muted">They see what you share and must tap Accept. They need a Convi account.</p>
     </Sheet>
   );
 }

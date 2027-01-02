@@ -1,33 +1,92 @@
 @import "tailwindcss";
 
+/* Inter, self-hosted (SIL Open Font License, see public/fonts/Inter-OFL.txt) */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/*
+  Design tokens ("calm corporate", light). The default Tailwind palette is switched off:
+  components use only these names (bg-surface, text-muted, border-line, bg-primary, ...).
+  Every text/background pair used is at least 4.5:1 (chevrons are decorative and hidden from readers).
+*/
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-ground: #f4f6f8; /* page background */
+  --color-surface: #ffffff; /* cards, sheets, navigation */
+  --color-line: #e1e6eb; /* 1px borders */
+  --color-divider: #eef1f4; /* inner dividers, quiet fills */
+  --color-field: #cfd7de; /* input and secondary button border */
+
+  --color-ink: #111c27;
+  --color-ink-2: #33424f;
+  --color-muted: #5a6876;
+  --color-faint: #8a97a4; /* chevrons only */
+
+  --color-primary: #0f766e;
+  --color-primary-ink: #0b5c56; /* text on tint, hover */
+  --color-primary-tint: #e3f2f0;
+
+  --color-attn: #b45309;
+  --color-attn-strong: #7a4a12;
+  --color-attn-tint: #fef3e2;
+  --color-attn-line: #f5ddb8;
+
+  --color-danger: #b42318;
+  --color-danger-strong: #8f1b13;
+  --color-danger-tint: #fce8e6;
+  --color-danger-line: #e7c4c0;
+
+  --color-switch-off: #b8c2cc;
+  --color-check-off: #a9b5c0;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  /* shape: cards 14px, controls 10px, pills full */
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 14px;
+
+  /* heights of the app shell */
+  --spacing-nav: 68px;
+  --spacing-sidebar: 248px;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  --muted: #4b5563; /* gray-600: 7:1 on white */
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --muted: #a1a1aa; /* zinc-400: 8:1 on the dark background */
-  }
-}
-
-/* secondary text with enough contrast in light and dark mode */
-@utility text-muted {
-  color: var(--muted);
+  color-scheme: light;
+  /* space the phone bottom bar takes (0 where the shell has no bottom bar); sticky bars sit above it */
+  --nav-h: 0px;
 }
 
 html {
   -webkit-text-size-adjust: 100%;
+  background: var(--color-ground);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
   overflow-wrap: break-word;
 }
 
@@ -36,11 +95,28 @@ a {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-/* inputs scrolled into view stay clear of the sticky header and the keyboard */
+
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-primary-tint);
+  color: var(--color-ink);
+}
+
+/* inputs scrolled into view stay clear of the sticky header, the bottom bar and the keyboard */
 input,
 textarea,
 select {
   scroll-margin-block: 5rem;
+}
+
+/* native checkboxes and radios still used inside lists */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -51,4 +127,27 @@ select {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* the phone bottom bar (set by the app shell); none beside the desktop sidebar */
+html.has-nav {
+  --nav-h: calc(var(--spacing-nav) + env(safe-area-inset-bottom));
+}
+@media (min-width: 1024px) {
+  html.has-nav {
+    --nav-h: 0px;
+  }
+}
+
+/* Leaflet: the route line and popups in the app's colours and font */
+.convi-route {
+  stroke: var(--color-primary);
+}
+.leaflet-container {
+  font-family: var(--font-sans);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  border: 1px solid var(--color-line);
+  box-shadow: none;
 }

@@ -1,7 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "@/components/AppLink";
+import { useEffect, useMemo, useState } from "react";
 import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
@@ -10,11 +9,15 @@ import PageHeader from "@/components/PageHeader";
 import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { SearchField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { ListRow } from "@/components/ui/List";
+import { OverflowMenu } from "@/components/ui/Controls";
+import { ColorIcon } from "@/components/ui/ColorIcon";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
+import NameColorSheet from "@/components/NameColorSheet";
 
 type Folder = { id: string; name: string; color: string; places: { count: number }[] };
 
@@ -25,9 +28,14 @@ export default function RegularFoldersPage() {
   const snrStates = useItemStates("folder");
   const dialogs = useDialogs();
   const toast = useToast();
-  const [name, setName] = useState("");
-  const [color, setColor] = useState("#0ea5e9");
-  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState("");
+
+  // /folders/regular?new=1 (from the Folders home) opens "New folder"
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the URL once after mount
+    if (!readOnly && new URLSearchParams(window.location.search).get("new") === "1") setAdding(true);
+  }, [readOnly]);
 
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
@@ -43,17 +51,15 @@ export default function RegularFoldersPage() {
   const folders = fq.data ?? [];
   const load = fq.reload;
 
-  async function addFolder(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
-    const { error } = await supabase
-      .from("folders")
-      .insert({ name: name.trim(), color, position: folders.length });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    setName("");
+  async function addFolder(name: string, color: string) {
+    const { error } = await supabase.from("folders").insert({ name, color, position: folders.length });
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    toast.success("Folder created.");
     load();
+    return true;
   }
 
   async function removeFolder(f: Folder) {
@@ -71,75 +77,86 @@ export default function RegularFoldersPage() {
     toast.success("Folder deleted.");
   }
 
+  const q = search.trim().toLowerCase();
+  const shown = q ? folders.filter((f) => f.name.toLowerCase().includes(q)) : folders;
+
   return (
     <main className={pageClass}>
-      <PageHeader title="📁 Regular folders" back="/folders" />
+      <PageHeader
+        title="Folders"
+        back="/folders"
+        actions={
+          !readOnly && (
+            <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+              Add
+            </Button>
+          )
+        }
+      />
 
       {!readOnly && (
-      <form onSubmit={addFolder} className="flex items-end gap-2">
-        <TextField
-          label="New folder name"
-          hideLabel
-          className="min-w-0 flex-1"
-          placeholder="New folder name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+        <NameColorSheet
+          open={adding}
+          onClose={() => setAdding(false)}
+          title="New folder"
+          label="Folder name"
+          placeholder="e.g. Zgharta clients"
+          onSubmit={addFolder}
         />
-        <input
-          type="color"
-          value={color}
-          onChange={(e) => setColor(e.target.value)}
-          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1"
-          aria-label="Folder color"
-        />
-        <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!name.trim()}>
-          + Add
-        </Button>
-      </form>
       )}
+
+      {folders.length > 5 && <SearchField label="Search folders" placeholder="Search folders" value={search} onChange={setSearch} />}
 
       <ErrorText>{fq.error}</ErrorText>
 
-      {fq.loading && <ListSkeleton rows={4} className="h-16" />}
+      {fq.loading && <ListSkeleton rows={4} />}
 
       {!readOnly && folders.length > 0 && (
-        <div className="flex justify-end">
-          <SendManyButton
-            states={snrStates}
-            choices={folders.map((f) => ({ kind: "folder" as const, id: f.id, title: f.name }))}
-          />
-        </div>
+        <SendManyButton states={snrStates} choices={folders.map((f) => ({ kind: "folder" as const, id: f.id, title: f.name }))} />
       )}
 
-      <ul className="space-y-3">
-        {folders.map((f) => (
-          <li
-            key={f.id}
-            className={`${cardClass} flex items-center gap-2 p-2 pl-4`}
-            style={{ borderLeft: `8px solid ${f.color}` }}
-          >
-            <Link
-              href={`/folders/${f.id}`}
-              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">📁 {f.name}</span>
-                <LinkMarker states={snrStates} id={f.id} />
-              </span>
-              <span className="shrink-0 text-sm font-normal text-muted" aria-label={`${f.places?.[0]?.count ?? 0} places`}>
-                {f.places?.[0]?.count ?? 0}
-              </span>
-            </Link>
-            {!readOnly && (
-              <Button variant="danger" onClick={() => removeFolder(f)} aria-label={`Delete folder ${f.name}`}>
-                Delete
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {shown.length > 0 && (
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+          {shown.map((f) => {
+            const n = f.places?.[0]?.count ?? 0;
+            return (
+              <ListRow
+                key={f.id}
+                icon={<ColorIcon name="folder" color={f.color} />}
+                title={f.name}
+                sub={
+                  <>
+                    {n} place{n === 1 ? "" : "s"}
+                    <LinkMarker states={snrStates} id={f.id} />
+                  </>
+                }
+                href={`/folders/${f.id}`}
+                trailing={
+                  !readOnly && (
+                    <OverflowMenu
+                      label={`More actions for ${f.name}`}
+                      title={f.name}
+                      items={[{ label: "Delete folder", icon: "trash", danger: true, onClick: () => removeFolder(f) }]}
+                    />
+                  )
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
       {!fq.loading && folders.length === 0 && !fq.error && (
-        <EmptyState icon="📁" title="No folders yet">{readOnly ? null : "Type a name above and tap + Add to create your first folder."}</EmptyState>
+        <EmptyState
+          icon="folder"
+          title="No folders yet"
+          action={
+            !readOnly && (
+              <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>
+                New folder
+              </Button>
+            )
+          }
+        />
       )}
     </main>
   );

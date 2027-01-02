@@ -6,11 +6,12 @@ import PlaceForm from "@/components/PlaceForm";
 import PlaceCard from "@/components/PlaceCard";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { SearchField } from "@/components/ui/Field";
+import { Sheet } from "@/components/ui/Sheet";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
 import CopyButton from "@/components/sharing/CopyButton";
 import { useReadOnly, useScopedRouter } from "@/lib/viewing";
 import { useHashTarget } from "@/lib/useHashTarget";
@@ -34,13 +35,12 @@ import {
 type Props = {
   folderId: string | null; // null = single locations (places without a folder)
   title: string;
-  icon: string;
   backHref: string;
 };
 
 // The list of places in one folder, or of the single locations: search, add, edit, delete, draw map.
 // While viewing someone else's screens it is read only (the database refuses writes anyway).
-export default function PlaceCollection({ folderId, title, icon, backHref }: Props) {
+export default function PlaceCollection({ folderId, title, backHref }: Props) {
   const readOnly = useReadOnly();
   const canWrite = !readOnly;
   const router = useScopedRouter();
@@ -126,7 +126,6 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
   const shown = places.filter((p) => matchesSearch(p, search)).sort(byCadaster);
   const mappable = shown.filter(hasCoords).length;
   const missing = shown.length - mappable;
-  const what = folderId ? "this folder" : "all single locations";
 
   async function drawMap() {
     setError("");
@@ -146,15 +145,20 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
 
   return (
     <main className={pageClass}>
-      <PageHeader title={title ? `${icon} ${title}` : "…"} back={backHref} />
+      <PageHeader
+        title={title || "…"}
+        back={backHref}
+        sub={!folderId ? "Places without a folder" : places.length ? `${places.length} place${places.length === 1 ? "" : "s"}` : undefined}
+        actions={
+          canWrite && (
+            <Button variant="primary" icon="plus" onClick={() => setShowForm(true)}>
+              Add
+            </Button>
+          )
+        }
+      />
       {readOnly && places.length > 0 && (
         <CopyButton kind={folderId ? "folder" : "single_locations"} refId={folderId} />
-      )}
-
-      {!folderId && (
-        <p className="text-sm text-muted">
-          Places saved without a folder. They still show up in their district and in the Map builder.
-        </p>
       )}
 
       {canWrite && title && (
@@ -169,78 +173,60 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
         />
       )}
 
-      <div className="flex gap-2">
-        <TextField
-          label="Search places"
-          hideLabel
-          type="search"
-          className="min-w-0 flex-1"
-          placeholder="Search cadaster, phone or name"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {canWrite && (
-          <SendManyButton states={snrStates} choices={places.map((p) => ({ kind: "place" as const, id: p.id, title: p.name }))} />
-        )}
-        {canWrite && (
-          <Button
-            variant={showForm ? "secondary" : "primary"}
-            className="shrink-0"
-            onClick={() => setShowForm(!showForm)}
-            aria-expanded={showForm}
-          >
-            {showForm ? "Cancel" : "+ Add"}
-          </Button>
-        )}
-      </div>
-
-      <ErrorText>{pq.error || error}</ErrorText>
-
-      {showForm && (
-        <div className={`${cardClass} p-4`}>
-          <PlaceForm submitLabel="Save place" onSubmit={addPlace} onCancel={() => setShowForm(false)} />
-        </div>
+      {places.length > 0 && (
+        <SearchField label="Search places" placeholder="Search cadaster, phone or name" value={search} onChange={setSearch} />
       )}
 
       {places.length > 0 && (
-        <div className="space-y-1">
-          <Button className="w-full" onClick={drawMap} disabled={mappable === 0}>
-            🗺 Draw map of {search.trim() ? "these" : what} ({mappable})
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" icon="route" onClick={drawMap} disabled={mappable === 0}>
+            Draw map ({mappable})
           </Button>
+          {canWrite && (
+            <SendManyButton states={snrStates} choices={places.map((p) => ({ kind: "place" as const, id: p.id, title: p.name }))} />
+          )}
           {missing > 0 && (
-            <p className="text-xs text-muted">
-              {missing} place{missing > 1 ? "s have" : " has"} no coordinates and will be skipped.
-            </p>
+            <span className="text-[13px] text-muted">
+              {missing} without coordinates {missing > 1 ? "are" : "is"} skipped
+            </span>
           )}
         </div>
       )}
 
+      <ErrorText>{pq.error || error}</ErrorText>
+
+      <Sheet open={showForm} onClose={() => setShowForm(false)} title="New place" description={title ? `In ${title}` : undefined}>
+        <PlaceForm inSheet submitLabel="Save place" onSubmit={addPlace} onCancel={() => setShowForm(false)} />
+      </Sheet>
+
       {pq.loading && <ListSkeleton rows={4} />}
 
-      <ul className="space-y-3">
-        {shown.map((p) => (
-          <PlaceCard
-            key={p.id}
-            place={p}
-            open={openId === p.id}
-            onToggle={() => setOpenId(openId === p.id ? null : p.id)}
-            onSave={canWrite ? (v) => savePlace(p, v) : undefined}
-            onDelete={canWrite ? () => removePlace(p) : undefined}
-            highlight={highlightId === p.id}
-            folders={readOnly ? undefined : folders}
-            snr={canWrite ? snrStates : undefined}
-            onItemChanged={pq.reload}
-          />
-        ))}
-      </ul>
+      {shown.length > 0 && (
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+          {shown.map((p) => (
+            <PlaceCard
+              key={p.id}
+              place={p}
+              open={openId === p.id}
+              onToggle={() => setOpenId(openId === p.id ? null : p.id)}
+              onSave={canWrite ? (v) => savePlace(p, v) : undefined}
+              onDelete={canWrite ? () => removePlace(p) : undefined}
+              highlight={highlightId === p.id}
+              folders={readOnly ? undefined : folders}
+              snr={canWrite ? snrStates : undefined}
+              onItemChanged={pq.reload}
+            />
+          ))}
+        </ul>
+      )}
       {!pq.loading && shown.length === 0 && !pq.error && (
         <EmptyState
-          icon={folderId ? "📁" : "📍"}
-          title={places.length === 0 ? "No places yet" : "No places match your search."}
+          icon={folderId ? "folder" : "pin"}
+          title={places.length === 0 ? "No places yet" : "No places match your search"}
           action={
-            places.length === 0 && !showForm && canWrite ? (
-              <Button variant="primary" onClick={() => setShowForm(true)}>
-                + Add a place
+            places.length === 0 && canWrite ? (
+              <Button variant="primary" icon="plus" onClick={() => setShowForm(true)}>
+                Add a place
               </Button>
             ) : undefined
           }

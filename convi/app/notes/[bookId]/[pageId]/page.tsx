@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
@@ -9,11 +9,13 @@ import SnrItemBar from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { useOwnerId } from "@/lib/me";
 import { useReadOnly } from "@/lib/viewing";
-import { Button, ButtonLink } from "@/components/ui/Button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Checkbox, SegmentedControl } from "@/components/ui/Controls";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { buttonClass, cx, inputClass } from "@/components/ui/styles";
+import { cx, inputClass, pageClass } from "@/components/ui/styles";
 
 type One<T> = T | T[] | null;
 type BubbleType = "text" | "link" | "task" | "reminder";
@@ -38,11 +40,12 @@ const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? (x[0] ?? null) : x)
 
 const input = inputClass;
 
-const typeStyle: Record<BubbleType, string> = {
-  text: "bg-indigo-100 dark:bg-indigo-950",
-  link: "bg-sky-100 dark:bg-sky-950",
-  task: "bg-emerald-100 dark:bg-emerald-950",
-  reminder: "bg-amber-100 dark:bg-amber-950",
+// Bubble types differ by a small tinted icon and a label, not by loud colours
+const TYPE_META: Record<BubbleType, { icon: IconName; label: string }> = {
+  text: { icon: "text", label: "Note" },
+  link: { icon: "link", label: "Link" },
+  task: { icon: "task", label: "Task" },
+  reminder: { icon: "bell", label: "Reminder" },
 };
 
 export default function EditorPage() {
@@ -59,6 +62,14 @@ export default function EditorPage() {
   const [content, setContent] = useState("");
   const [desc, setDesc] = useState("");
   const [when, setWhen] = useState("");
+  // this device's clock, for "due" reminders (ticks every minute)
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   // read only while viewing someone else's notes (their reminders are never shown or added)
   const readOnly = useReadOnly();
@@ -209,10 +220,10 @@ export default function EditorPage() {
 
   if (q.data && q.data.title === null) {
     return (
-      <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6">
+      <main className={pageClass}>
         <PageHeader title="Page not found" back={`/notes/${bookId}`} />
         <EmptyState
-          icon="📄"
+          icon="file"
           title="This page doesn't exist or was deleted."
           action={<ButtonLink href={`/notes/${bookId}`}>Back to the book</ButtonLink>}
         />
@@ -221,8 +232,8 @@ export default function EditorPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
-      <div className="flex-1 space-y-4 px-4 pt-4 pb-6 sm:px-6">
+    <main className="mx-auto flex min-h-[calc(100dvh-var(--nav-h))] w-full max-w-3xl flex-col">
+      <div className="flex-1 space-y-4 px-4 pt-2 pb-6 sm:px-6 lg:px-10 lg:pt-6">
         <PageHeader
           back={`/notes/${bookId}`}
           title={
@@ -231,7 +242,7 @@ export default function EditorPage() {
               defaultValue={pageTitle}
               readOnly={readOnly}
               onBlur={(e) => renamePage(e.target.value)}
-              className="w-full min-h-11 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-indigo-500/40 sm:text-2xl"
+              className="-ml-1 min-h-11 w-full rounded-lg bg-transparent px-1 text-2xl font-bold tracking-[-0.02em] outline-none focus:bg-surface focus:ring-3 focus:ring-primary/20"
               aria-label="Page title"
             />
           }
@@ -243,33 +254,48 @@ export default function EditorPage() {
           <SnrItemBar kind="page" id={pageId} title={pageTitle || "Untitled"} states={snrStates} onItemChanged={load} />
         )}
 
-        {q.loading && <ListSkeleton rows={3} className="h-16" />}
+        {q.loading && <ListSkeleton rows={3} />}
 
-        <ul className="space-y-3">
+        <ul role="list" className="space-y-2.5">
           {bubbles.map((b) => {
             const task = one(b.task_details);
             const reminder = one(b.reminder_details);
             const link = one(b.link_details);
+            const meta = TYPE_META[b.type];
+            const due = !!reminder && !reminder.is_sent && now > 0 && new Date(reminder.remind_at).getTime() <= now;
 
             return (
-              <li key={b.id} className={`rounded-2xl p-4 ${typeStyle[b.type]}`}>
-                <div className="flex items-start gap-3">
-                  {b.type === "task" && (
-                    <label className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center">
-                      <input
-                        type="checkbox"
-                        className="h-6 w-6"
-                        checked={task?.is_done ?? false}
-                        disabled={readOnly}
-                        onChange={(e) => toggleTask(b, e.target.checked)}
-                        aria-label={task?.is_done ? "Mark as not done" : "Mark as done"}
-                      />
-                    </label>
+              <li key={b.id} className="rounded-2xl border border-line bg-surface px-4 pt-2 pb-3">
+                <div className="flex min-h-9 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "inline-flex h-6 w-6 items-center justify-center rounded-md",
+                      b.type === "reminder" && due ? "bg-attn-tint text-attn-strong" : "bg-divider text-ink-2"
+                    )}
+                  >
+                    <Icon name={meta.icon} size={14} />
+                  </span>
+                  <span className="text-xs font-semibold tracking-wide text-muted uppercase">{meta.label}</span>
+                  <span className="ml-auto" />
+                  {!readOnly && (
+                    <IconButton icon="trash" label="Delete bubble" onClick={() => removeBubble(b)} className="-mr-2 text-muted hover:text-danger" />
                   )}
-                  {b.type === "reminder" && <span className="shrink-0">🔔</span>}
+                </div>
+
+                <div className="flex items-start gap-2">
+                  {b.type === "task" && (
+                    <Checkbox
+                      className="-ml-2.5 -mt-1.5"
+                      checked={task?.is_done ?? false}
+                      disabled={readOnly}
+                      onChange={(e) => toggleTask(b, e.target.checked)}
+                      aria-label={task?.is_done ? "Mark as not done" : "Mark as done"}
+                    />
+                  )}
                   {b.type === "link" && link?.favicon_url && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={link.favicon_url} alt="" className="mt-1 h-5 w-5 shrink-0" />
+                    <img src={link.favicon_url} alt="" className="mt-0.5 h-5 w-5 shrink-0 rounded" />
                   )}
 
                   <div className="min-w-0 flex-1">
@@ -279,19 +305,19 @@ export default function EditorPage() {
                           href={link.url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="block truncate font-medium underline"
+                          className="block min-h-11 truncate text-[15px] font-semibold text-primary-ink hover:underline"
                         >
                           {link.title ?? link.url}
-                          <span className="block truncate text-xs font-normal text-muted no-underline">{link.url}</span>
+                          <span className="block truncate text-[13px] font-normal text-muted">{link.url}</span>
                         </a>
                         <textarea
                           defaultValue={link.description ?? ""}
                           onBlur={(e) => saveDescription(b, e.target.value)}
                           readOnly={readOnly}
-                          placeholder="Add a description"
+                          placeholder={readOnly ? "" : "Add a description"}
                           rows={Math.max(1, (link.description ?? "").split("\n").length)}
                           aria-label="Link description"
-                          className="mt-1 w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted"
+                          className="mt-1 w-full resize-none bg-transparent text-[15px] text-ink-2 outline-none placeholder:text-muted"
                         />
                       </>
                     ) : (
@@ -299,67 +325,54 @@ export default function EditorPage() {
                         defaultValue={b.content}
                         onBlur={(e) => saveText(b, e.target.value)}
                         readOnly={readOnly}
-                        aria-label={`${b.type} text`}
+                        aria-label={`${meta.label} text`}
                         rows={Math.max(1, b.content.split("\n").length)}
-                        className={`w-full resize-none bg-transparent text-base outline-none ${
-                          task?.is_done ? "line-through opacity-60" : ""
-                        }`}
+                        className={cx(
+                          "w-full resize-none bg-transparent text-base text-ink outline-none",
+                          task?.is_done && "text-muted line-through"
+                        )}
                       />
                     )}
 
                     {task?.due_at && (
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                      <p className="mt-0.5 flex items-center gap-1 text-[13px] text-muted">
+                        <Icon name="calendar" size={14} />
                         Due {new Date(task.due_at).toLocaleString()}
                       </p>
                     )}
                     {reminder && (
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                      <p className={cx("mt-0.5 flex items-center gap-1 text-[13px]", due ? "font-semibold text-attn" : "text-muted")}>
+                        <Icon name="clock" size={14} />
                         {new Date(reminder.remind_at).toLocaleString()}
-                        {reminder.is_sent ? " · sent" : ""}
+                        {reminder.is_sent ? " · sent" : due ? " · due" : ""}
                       </p>
                     )}
                   </div>
-
-                  {!readOnly && (
-                    <button
-                      onClick={() => removeBubble(b)}
-                      className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
-                      aria-label="Delete bubble"
-                    >
-                      ✕
-                    </button>
-                  )}
                 </div>
               </li>
             );
           })}
           {!q.loading && bubbles.length === 0 && !q.error && (
-            <EmptyState icon="💬" title="Empty page">
-              {readOnly ? null : "Add your first bubble with the box at the bottom."}
+            <EmptyState icon="text" title="Empty page">
+              {readOnly ? null : "Write below to add the first note."}
             </EmptyState>
           )}
         </ul>
       </div>
 
-      {/* Composer: sticks to the bottom of the screen */}
+      {/* Composer: sticks above the bottom bar */}
       {!readOnly && (
         <form
           onSubmit={addBubble}
-          className="sticky bottom-0 space-y-2 border-t border-gray-300 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-gray-700 dark:bg-zinc-900 sm:px-6"
+          className="sticky bottom-[var(--nav-h)] z-20 space-y-2.5 border-t border-line bg-surface px-4 pt-3 pb-3 sm:px-6 lg:rounded-t-2xl lg:border-x lg:px-5"
         >
-          <div className={`grid gap-2 ${types.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
-            {types.map((t) => (
-              <button
-                type="button"
-                key={t}
-                onClick={() => setType(t)}
-                aria-pressed={type === t}
-                className={cx(buttonClass(type === t ? "primary" : "secondary"), "w-full px-1 capitalize")}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Bubble type"
+            mode="radio"
+            value={type}
+            onChange={setType}
+            items={types.map((t) => ({ id: t, label: TYPE_META[t].label }))}
+          />
 
           {needsDate && (
             <input
@@ -384,7 +397,7 @@ export default function EditorPage() {
           <div className="flex gap-2">
             <input
               aria-label="Bubble text"
-              className={`${input} min-w-0 flex-1`}
+              className={cx(input, "min-w-0 flex-1")}
               placeholder={
                 type === "link"
                   ? "Paste a link"
@@ -397,13 +410,7 @@ export default function EditorPage() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
             />
-            <Button
-              type="submit"
-              variant="primary"
-              className="shrink-0 px-5"
-              loading={adding}
-              disabled={!content.trim()}
-            >
+            <Button type="submit" variant="primary" size="lg" className="shrink-0" loading={adding} disabled={!content.trim()}>
               Add
             </Button>
           </div>

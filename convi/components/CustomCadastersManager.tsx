@@ -15,9 +15,11 @@ import {
   useCustomCadasters,
 } from "@/lib/customCadasters";
 import { useDialogs } from "@/components/ui/Dialogs";
+import { Icon, IconBadge } from "@/components/ui/Icon";
+import { IconButton } from "@/components/ui/Button";
+import { ErrorText } from "@/components/ui/Display";
+import { ListGroup } from "@/components/ui/List";
 
-const smallBtn =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm";
 
 // The cadasters everyone added (one shared list). The super admin can rename or delete them.
 export default function CustomCadastersManager() {
@@ -110,74 +112,43 @@ export default function CustomCadastersManager() {
   }
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-2">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+        className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-left hover:bg-ground"
       >
-        <span className="text-lg font-semibold">
-          Shared cadasters {loaded && !error ? `(${list.length})` : ""}
+        <IconBadge name="layers" tone="neutral" size={32} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold text-ink">Shared cadasters</span>
+          <span className="block text-[13px] text-muted">
+            {loaded && !error ? `${list.length} added by users · shared with everyone` : "Added by users · shared with everyone"}
+          </span>
         </span>
-        <span
-          className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        >
-          ▾
-        </span>
+        <Icon name="chevronDown" size={18} className={`text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
         <div className="space-y-3">
-          <p className="text-sm text-muted">
-            Villages and areas that users added because they aren&apos;t in the
-            built-in list. Everyone sees the same list. Add one by typing it in
-            a place&apos;s Cadaster field and choosing “Use as a new cadaster”.
-          </p>
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          )}
-          {msg && <p className="text-sm text-muted">{msg}</p>}
-          {loaded && !error && list.length === 0 && (
-            <p className="text-muted">No one has added a cadaster yet.</p>
-          )}
+          <p className="px-1 text-[13px] text-muted">To add one, type it in a place&apos;s Cadaster field and choose “Use as a new cadaster”.</p>
+          {error && <ErrorText>{error}</ErrorText>}
+          {msg && <p className="px-1 text-sm text-muted">{msg}</p>}
+          {loaded && !error && list.length === 0 && <p className="px-1 text-sm text-muted">No one has added a cadaster yet.</p>}
           {groups.map(([district, items]) => (
-            <div key={district} className="space-y-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
-                {district}
-              </h3>
-              <ul className="space-y-2">
-                {items.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center gap-2 rounded-xl border border-gray-300 p-2 pl-3 dark:border-gray-700"
-                  >
-                    <span className="min-w-0 flex-1 break-words">{c.name}</span>
-                    {canEdit && (
-                      <>
-                        <button
-                          className={smallBtn}
-                          onClick={() => rename(c)}
-                          disabled={busy}
-                          aria-label={`Rename ${c.name}`}
-                        >
-                          ✏️
-                        </button>
-                        <button
-                          className={`${smallBtn} text-red-600 dark:text-red-400`}
-                          onClick={() => remove(c)}
-                          disabled={busy}
-                          aria-label={`Delete ${c.name}`}
-                        >
-                          🗑
-                        </button>
-                      </>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ListGroup key={district} label={district}>
+              {items.map((c) => (
+                <li key={c.id} className="flex min-h-12 items-center gap-2 py-1 pr-2 pl-4">
+                  <span className="min-w-0 flex-1 break-words text-[15px] text-ink">{c.name}</span>
+                  {canEdit && (
+                    <>
+                      <IconButton icon="edit" label={`Rename ${c.name}`} onClick={() => rename(c)} disabled={busy} />
+                      <IconButton icon="trash" label={`Delete ${c.name}`} onClick={() => remove(c)} disabled={busy} className="text-danger" />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ListGroup>
           ))}
         </div>
       )}

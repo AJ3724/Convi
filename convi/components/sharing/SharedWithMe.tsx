@@ -1,22 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
-import { Badge, EmptyState, ErrorText } from "@/components/ui/Display";
+import { Avatar, Badge, EmptyState, ErrorText } from "@/components/ui/Display";
+import { Icon } from "@/components/ui/Icon";
+import { ListGroup, ListRow } from "@/components/ui/List";
+import { SECTION_ICON_NAME } from "@/components/ui/sectionIcons";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx } from "@/components/ui/styles";
+import { cx } from "@/components/ui/styles";
 import { api } from "@/lib/api";
 import { sharedOwners, type Overview, type RequestOut, type SharedOwner } from "@/lib/sharing/client";
-import { SECTIONS, SECTION_ICON, SECTION_LABEL, SECTION_PATH, VIEW_PREFIX, type Section } from "@/lib/sharing/kinds";
+import { SECTIONS, SECTION_LABEL, SECTION_PATH, VIEW_PREFIX, type Section } from "@/lib/sharing/kinds";
 
 const STATUS = {
-  pending: { tone: "amber", label: "Waiting" },
-  approved: { tone: "green", label: "Approved" },
-  declined: { tone: "gray", label: "Declined" },
-  cancelled: { tone: "gray", label: "Cancelled" },
+  pending: { tone: "attn", label: "Waiting" },
+  approved: { tone: "primary", label: "Approved" },
+  declined: { tone: "neutral", label: "Declined" },
+  cancelled: { tone: "neutral", label: "Cancelled" },
 } as const;
 
 // "Shared with me": one card per person, a big button per section they let me open,
@@ -29,72 +31,60 @@ export default function SharedWithMe({ overview: o, onChanged }: { overview: Ove
 
   if (owners.length === 0) {
     return (
-      <EmptyState icon="📭" title="Nobody to look at yet.">
-        When someone you&apos;re connected with, or someone in one of your groups, turns on a section for you, their screens
-        show up here. Their data is never mixed into your own lists.
+      <EmptyState icon="inbox" title="Nobody to look at yet">
+        When someone turns on a section for you, their screens show up here.
       </EmptyState>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {owners.map((p) => (
-        <section key={p.id} className={cx(cardClass, "space-y-3 p-3")} aria-label={p.name}>
-          <div className="flex items-center gap-2">
-            <h2 className="min-w-0 flex-1 truncate text-lg font-semibold">{p.name}</h2>
-            <span className="text-xs text-muted">{p.scopes.map((s) => s.label).join(" · ")}</span>
+        <section key={p.id} className="space-y-2" aria-label={p.name}>
+          <div className="flex items-center gap-3 px-1">
+            <Avatar name={p.name} size={32} />
+            <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold text-ink">{p.name}</h2>
+            <span className="truncate text-[13px] text-muted">{p.scopes.map((s) => s.label).join(" · ")}</span>
           </div>
-          {p.sections.length > 0 ? (
-            <div className="grid grid-cols-2 gap-2">
-              {SECTIONS.filter((s) => p.sections.includes(s)).map((s) => (
-                <Link
-                  key={s}
-                  href={`${VIEW_PREFIX}/${p.id}${SECTION_PATH[s]}`}
-                  className="flex min-h-16 items-center justify-center gap-2 rounded-xl border-2 border-teal-600 px-2 text-center font-medium hover:bg-teal-50 dark:hover:bg-teal-950"
-                >
-                  <span aria-hidden className="text-2xl">
-                    {SECTION_ICON[s]}
-                  </span>
-                  {SECTION_LABEL[s]}
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted">{p.name} doesn&apos;t share anything with you right now.</p>
-          )}
-          {pendingOut
-            .filter((r) => r.owner_id === p.id)
-            .map((r) => (
-              <OutRow key={r.id} r={r} onChanged={onChanged} />
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            {SECTIONS.filter((s) => p.sections.includes(s)).map((s) => (
+              <ListRow
+                key={s}
+                icon={SECTION_ICON_NAME[s]}
+                title={SECTION_LABEL[s]}
+                sub="Read-only"
+                href={`${VIEW_PREFIX}/${p.id}${SECTION_PATH[s]}`}
+              />
             ))}
-          {p.sections.length < SECTIONS.length && (
-            <Button className="w-full" onClick={() => setAsking(p)}>
-              🙋 Request access
-            </Button>
-          )}
+            {p.sections.length === 0 && <ListRow icon="lock" iconTone="neutral" title="Nothing shared right now" />}
+            {pendingOut
+              .filter((r) => r.owner_id === p.id)
+              .map((r) => (
+                <OutRow key={r.id} r={r} onChanged={onChanged} />
+              ))}
+            {p.sections.length < SECTIONS.length && (
+              <ListRow icon="plus" iconTone="neutral" title="Request access" onClick={() => setAsking(p)} chevron={false} />
+            )}
+          </ul>
         </section>
       ))}
 
       {decided.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold text-muted">Recent answers</h2>
-          <ul className="space-y-1 text-sm">
-            {decided.map((r) => (
-              <li key={r.id} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate">
-                  {r.owner_name} · {SECTION_ICON[r.section]} {SECTION_LABEL[r.section]}
-                </span>
-                <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <ListGroup label="Recent answers">
+          {decided.map((r) => (
+            <ListRow
+              key={r.id}
+              icon={SECTION_ICON_NAME[r.section]}
+              iconTone="neutral"
+              title={r.owner_name}
+              sub={SECTION_LABEL[r.section]}
+              value={<Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>}
+            />
+          ))}
+        </ListGroup>
       )}
 
-      <p className="text-xs text-muted">
-        Everything here is read-only. You only see what each person turns on for you, and it disappears the moment they turn it
-        off.
-      </p>
+      <p className="px-1 text-[13px] text-muted">Read-only. It disappears the moment they turn it off.</p>
 
       {asking && (
         <RequestSheet
@@ -122,15 +112,16 @@ function OutRow({ r, onChanged }: { r: RequestOut; onChanged: () => void }) {
     onChanged();
   }
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+    <li className="flex items-center gap-3 bg-attn-tint px-4 py-2 text-sm text-attn-strong">
+      <Icon name="clock" size={18} />
       <span className="min-w-0 flex-1">
-        You asked for {SECTION_ICON[r.section]} {SECTION_LABEL[r.section]}
-        {r.group_name ? ` (${r.group_name})` : ""}. Waiting for an answer.
+        Asked for {SECTION_LABEL[r.section]}
+        {r.group_name ? ` (${r.group_name})` : ""} · waiting
       </span>
-      <Button variant="ghost" onClick={cancel} loading={busy}>
+      <Button size="sm" variant="ghost" onClick={cancel} loading={busy}>
         Cancel
       </Button>
-    </div>
+    </li>
   );
 }
 
@@ -202,11 +193,11 @@ function RequestSheet({
               aria-checked={section === s}
               onClick={() => setSection(s)}
               className={cx(
-                "flex min-h-12 items-center gap-2 rounded-xl border-2 px-3 text-left",
-                section === s ? "border-teal-600 bg-teal-50 dark:bg-teal-950" : "border-gray-300 dark:border-gray-700"
+                "flex min-h-12 items-center gap-2 rounded-xl border px-3 text-left text-[15px] font-medium",
+                section === s ? "border-primary bg-primary-tint text-primary-ink" : "border-field bg-surface text-ink"
               )}
             >
-              <span aria-hidden>{SECTION_ICON[s]}</span>
+              <Icon name={SECTION_ICON_NAME[s]} size={18} />
               {SECTION_LABEL[s]}
             </button>
           ))}

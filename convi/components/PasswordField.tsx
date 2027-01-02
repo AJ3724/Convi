@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/ui/Icon";
 import { useId, useState } from "react";
 import { cx, inputClass } from "@/components/ui/styles";
 
@@ -17,15 +18,15 @@ export default function PasswordField({ label, value, onChange, autoComplete, er
   const id = useId();
   const [show, setShow] = useState(false);
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-sm font-medium">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-semibold text-ink-2">
         {label}
       </label>
-      <div className="flex gap-2">
+      <div className="relative">
         <input
           id={id}
           type={show ? "text" : "password"}
-          className={cx(inputClass, "min-w-0 flex-1 font-mono")}
+          className={cx(inputClass, "pr-12")}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
@@ -39,17 +40,18 @@ export default function PasswordField({ label, value, onChange, autoComplete, er
           onClick={() => setShow(!show)}
           aria-pressed={show}
           aria-label={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-          className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm dark:border-gray-600"
+          className="absolute top-1/2 right-0.5 inline-flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:text-ink"
         >
-          {show ? "Hide" : "Show"}
+          <Icon name={show ? "eye" : "lock"} size={20} />
         </button>
       </div>
       {error ? (
-        <p id={`${id}-msg`} role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
+        <p id={`${id}-msg`} role="alert" className="flex items-start gap-1.5 text-sm text-danger">
+          <Icon name="alert" size={16} className="mt-0.5" />
+          <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={`${id}-msg`} className="text-xs text-muted">
+        <p id={`${id}-msg`} className="text-[13px] text-muted">
           {hint}
         </p>
       ) : null}

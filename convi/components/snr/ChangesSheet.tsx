@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
 import { TextArea } from "@/components/ui/Field";
-import { ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Banner, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useToast } from "@/components/ui/Toast";
 import DiffView from "@/components/snr/DiffView";
 import { api } from "@/lib/api";
@@ -52,27 +52,27 @@ export default function ChangesSheet({ link, onClose, onDone }: { link: LinkInfo
     <Sheet
       open
       onClose={onClose}
-      title={`✏️ Send my changes to ${link.peer_name}`}
+      title={`Send my changes to ${link.peer_name}`}
       description={`${link.peer_name} sees each change and chooses what to take. Their copy only changes if they accept.`}
       footer={
         <>
+          <Button className="flex-1" onClick={onClose}>
+            Cancel
+          </Button>
           <Button variant="primary" className="flex-1" onClick={send} loading={busy} disabled={!data || changes.length === 0}>
             Send {changes.length} change{changes.length === 1 ? "" : "s"}
           </Button>
-          <Button onClick={onClose}>Cancel</Button>
         </>
       }
     >
       {error && <ErrorText>{error}</ErrorText>}
-      {!data && !error && <ListSkeleton rows={2} className="h-20" />}
+      {!data && !error && <ListSkeleton rows={2} />}
       {data?.outgoing && (
-        <p className="rounded-lg bg-indigo-50 p-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
-          You already sent changes that are waiting. Sending again replaces them with this version.
-        </p>
+        <Banner tone="info">You already sent changes that are waiting. Sending again replaces them with this version.</Banner>
       )}
       {data && (
         <>
-          {changes.length > 0 && <p className="font-medium">{summary(data.kind, changes)}</p>}
+          {changes.length > 0 && <p className="text-[15px] font-semibold text-ink">{summary(data.kind, changes)}</p>}
           <DiffView
             kind={data.kind}
             changes={changes}

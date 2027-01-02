@@ -10,8 +10,14 @@ import { useViewing } from "@/lib/viewing";
 import PageHeader from "@/components/PageHeader";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { ErrorText, ListSkeleton } from "@/components/ui/Display";
-import { buttonClass, chipClass, inputClass, pageClass } from "@/components/ui/styles";
+import { Banner, EmptyState, ErrorText, ListSkeleton, SectionLabel } from "@/components/ui/Display";
+import { Button, IconButton } from "@/components/ui/Button";
+import { SearchField } from "@/components/ui/Field";
+import { Checkbox, Chip, OverflowMenu } from "@/components/ui/Controls";
+import { ListRow } from "@/components/ui/List";
+import { Icon } from "@/components/ui/Icon";
+import { buttonClass, cardClass, cx, inputClass, pageClass } from "@/components/ui/styles";
+import { PIN } from "@/lib/mapColors";
 import { coordsFromInput } from "@/lib/mapLinks";
 import { formatDuration, formatKm, googleDirectionsUrl, reverseCity } from "@/lib/geo";
 import { planTrip, type Leg } from "@/lib/routing";
@@ -22,7 +28,7 @@ import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/Stop
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
   loading: () => (
-    <div className="h-80 w-full animate-pulse rounded-2xl bg-gray-200 dark:bg-zinc-800 sm:h-96" />
+    <div className="h-80 w-full animate-pulse rounded-2xl bg-divider sm:h-96" />
   ),
 });
 
@@ -140,8 +146,7 @@ const mapUrlOf = (i: StopInfo | undefined) => (i?.kind === "place" ? i.mapUrl : 
 const legText = (l: Leg | null | undefined) =>
   l ? `${formatKm(l.km)}${l.sec !== null ? ` · ${formatDuration(l.sec)}` : ""}` : "";
 
-const btn = buttonClass("secondary");
-const smallBtn = buttonClass("secondary", "icon");
+const btn = buttonClass("secondary", "sm");
 const input = inputClass;
 
 export default function MapBuilderPage() {
@@ -247,7 +252,7 @@ export default function MapBuilderPage() {
         city: p.city,
         lat: p.latitude,
         lng: p.longitude,
-        source: p.folder_id ? `📁 ${folder?.name ?? "Folder"}` : `📍 ${SINGLE_LABEL}`,
+        source: p.folder_id ? folder?.name ?? "Folder" : SINGLE_LABEL,
       });
     }
     const allHot = (hl.data ?? []) as unknown as HotRow[];
@@ -269,7 +274,7 @@ export default function MapBuilderPage() {
         city: h.city,
         lat: h.latitude,
         lng: h.longitude,
-        source: "🔥 Hot location",
+        source: "Hot location",
       });
     }
     setItems(out);
@@ -583,7 +588,7 @@ export default function MapBuilderPage() {
         label: "You are here",
         lat: o.lat,
         lng: o.lng,
-        color: "#2563eb",
+        color: PIN.origin,
         text: "★",
         href: googlePinUrl(o.lat, o.lng),
         note: `±${Math.round(o.acc)} m accuracy · ${new Date(o.at).toLocaleTimeString()}`,
@@ -597,7 +602,7 @@ export default function MapBuilderPage() {
         label: labels[s.id] ?? "",
         lat: s.lat,
         lng: s.lng,
-        color: isLast ? "#dc2626" : isFirst ? "#16a34a" : "#4f46e5",
+        color: isLast ? PIN.last : isFirst ? PIN.first : PIN.middle,
         text: String(i + 1),
         href: googlePinUrl(s.lat, s.lng, mapUrlOf(info.get(s.itemKey ?? ""))),
         details: true,
@@ -805,448 +810,339 @@ export default function MapBuilderPage() {
       : saveState === "error"
       ? "Couldn't save. Check your connection, then tap Save again."
       : mapId
-      ? "Saved ✓ Changes save automatically."
-      : "Not saved yet. It's kept on this device, but save it to open it anywhere.";
+      ? "Saved. Changes save automatically."
+      : "Not saved yet. Kept on this device until you save it.";
 
+
+  const stopColor = (i: number, last: boolean) =>
+    mode === "off" ? PIN.off : last ? PIN.last : i === 0 && !eo && orderedStops.length > 1 ? PIN.first : PIN.middle;
 
   return (
-    <main className={`${pageClass} space-y-6`}>
-      <PageHeader title="🗺 Map builder" back="/dashboard" />
+    <main className={pageClass}>
+      <PageHeader
+        title="Maps"
+        actions={
+          <Button variant="primary" icon="plus" onClick={startNew}>
+            New
+          </Button>
+        }
+      />
 
       <ErrorText>{error}</ErrorText>
+      {restored && stops.length > 0 && <Banner tone="info" icon="history">Restored your map from where you left off.</Banner>}
 
       {/* ===== Saved maps ===== */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Saved maps ({maps.length})</h2>
-          <button className={btn} onClick={startNew}>+ New map</button>
-        </div>
-        {restored && stops.length > 0 && (
-          <p className="text-xs text-muted">↩ Restored your map from where you left off.</p>
-        )}
+      <section className="space-y-2" aria-labelledby="saved-h">
+        <SectionLabel id="saved-h">Saved maps · {maps.length}</SectionLabel>
         <ErrorText>{mapsError}</ErrorText>
-        <ul className="space-y-2">
-          {maps.map((m) => (
-            <li
-              key={m.id}
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="break-words font-medium">
-                  {m.name}
-                  {m.id === mapId && <span className="text-xs text-indigo-600"> · open</span>}
-                </p>
-                <p className="text-xs text-muted">
-                  {m.stops?.length ?? 0} stops · {new Date(m.updated_at).toLocaleString()}
-                </p>
-                <LinkMarker states={snrStates} id={m.id} />
-              </div>
-              <button className={btn} onClick={() => openMap(m)}>Open</button>
-              {!readOnly && (
-                <>
-                  <button className={smallBtn} onClick={() => renameSaved(m)} aria-label="Rename map">
-                    ✏️
-                  </button>
-                  <button
-                    className={buttonClass("danger", "icon")}
-                    onClick={() => deleteSaved(m)}
-                    aria-label="Delete map"
-                  >
-                    🗑
-                  </button>
-                  <SnrItemBar
-                    kind="saved_map"
-                    id={m.id}
-                    title={m.name}
-                    states={snrStates}
-                    className="w-full"
-                    onItemChanged={loadMaps}
-                  />
-                </>
-              )}
-            </li>
-          ))}
-          {maps.length === 0 && !mapsError && (
-            <p className="text-muted">No saved maps yet. Build one below and save it.</p>
-          )}
-        </ul>
-      </section>
-
-      {/* ===== 1. Pick locations ===== */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">1. Pick locations</h2>
-        {viewing && (
-          <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">
-            You can draw a trip from {viewing.ownerName}&apos;s places and maps. It stays a temporary map on this
-            device; if you save it, it is saved to <strong>your own</strong> account. {viewing.ownerName}&apos;s data
-            is never changed.
-          </p>
-        )}
-
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-          <button
-            className={chipClass(cityFilter === "all")}
-            aria-pressed={cityFilter === "all"}
-            onClick={() => setCityFilter("all")}
-          >
-            All ({items.length})
-          </button>
-          {cities.list.map((c) => (
-            <button
-              key={c.key}
-              className={chipClass(cityFilter === c.key)}
-              aria-pressed={cityFilter === c.key}
-              onClick={() => setCityFilter(c.key)}
-            >
-              {c.label} ({c.count})
-            </button>
-          ))}
-          {cities.none > 0 && (
-            <button
-              className={chipClass(cityFilter === NONE)}
-              aria-pressed={cityFilter === NONE}
-              onClick={() => setCityFilter(NONE)}
-            >
-              No city ({cities.none})
-            </button>
-          )}
-        </div>
-
-        <input
-          type="search"
-          aria-label="Search saved locations"
-          className={input}
-          placeholder="Search name, description, address or city"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button className={btn} onClick={selectAllShown} disabled={shown.length === 0}>
-            ☑ Select all shown ({shown.length})
-          </button>
-          {cities.none > 0 && !detecting && !readOnly && (
-            <button className={btn} onClick={detectCities}>
-              🏙 Detect missing cities ({cities.none})
-            </button>
-          )}
-          {detecting && (
-            <button className={btn} onClick={() => (cancelDetect.current = true)}>
-              Stop
-            </button>
-          )}
-        </div>
-        {detectMsg && <p className="text-xs text-muted">{detectMsg}</p>}
-        {hidden > 0 && (
-          <p className="text-xs text-muted">
-            {hidden} saved place{hidden > 1 ? "s have" : " has"} no coordinates and can&apos;t be
-            mapped.
-          </p>
-        )}
-
-        {loadingItems && items.length === 0 && <ListSkeleton rows={3} className="h-16" />}
-
-        <ul className="max-h-[60dvh] space-y-2 overflow-y-auto">
-          {shown.map((i) => (
-            <li
-              key={i.key}
-              className="flex items-start gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
-            >
-              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  className="mt-1 h-6 w-6 shrink-0"
-                  checked={selectedKeys.has(i.key)}
-                  onChange={() => toggleItem(i)}
-                />
-                <span className="block min-w-0 space-y-0.5">
-                  <span className="block break-words font-medium">{i.name}</span>
-                  {(i.description || i.address) && (
-                    <span className="block break-words text-sm text-muted">
-                      {i.description || i.address}
-                    </span>
-                  )}
-                  <span className="block text-xs text-muted">
-                    {i.source} · 🏙 {i.city?.trim() || "no city"}
-                  </span>
-                </span>
-              </label>
-              {!readOnly && (
-                <button
-                  className={smallBtn}
-                  onClick={() => editCity(i)}
-                  aria-label={`Edit city for ${i.name}`}
-                  title="Edit city"
-                >
-                  ✏️
-                </button>
-              )}
-            </li>
-          ))}
-          {!loadingItems && shown.length === 0 && (
-            <p className="text-muted">
-              {items.length === 0
-                ? "No saved locations with coordinates yet."
-                : "Nothing matches this filter."}
-            </p>
-          )}
-        </ul>
-      </section>
-
-      {/* ===== 2. Trip ===== */}
-      <section ref={tripRef} className="scroll-mt-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">2. Your trip ({stops.length})</h2>
-          {stops.length > 0 && (
-            <button className={btn} onClick={startNew}>
-              Clear trip
-            </button>
-          )}
-        </div>
-
-        <form
-          onSubmit={addCustom}
-          className="space-y-2 rounded-2xl border border-gray-300 p-3 dark:border-gray-700"
-        >
-          <p className="text-sm font-medium">Add a stop</p>
-          <input
-            className={input}
-            placeholder="Google Maps link or coordinates"
-            aria-label="Google Maps link or coordinates"
-            value={customInput}
-            onChange={(e) => setCustomInput(e.target.value)}
-            inputMode="url"
-          />
-          <input
-            className={input}
-            placeholder="Label for this stop (optional)"
-            aria-label="Label for this stop (optional)"
-            value={customLabel}
-            onChange={(e) => setCustomLabel(e.target.value)}
-          />
-          <button
-            disabled={adding || !customInput.trim()}
-            className="min-h-11 w-full rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
-          >
-            {adding ? "Reading..." : "+ Add stop"}
-          </button>
-        </form>
-
-        {stops.length === 0 ? (
-          <p className="text-muted">
-            Tick locations above, or add stops by link or coordinates. You can add them in any
-            order, since the best order is worked out for you.
-          </p>
+        {maps.length === 0 && !mapsError ? (
+          <p className="rounded-2xl border border-line bg-surface px-4 py-4 text-sm text-muted">No saved maps yet. Build one below.</p>
         ) : (
-          <>
-            {/* Save this map */}
-            <div className="space-y-2 rounded-2xl border border-gray-300 p-3 dark:border-gray-700">
-              <input
-                className={input}
-                placeholder="Map name, e.g. Zgharta run"
-                aria-label="Map name"
-                value={mapName}
-                onChange={(e) => setMapName(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={() => saveMap(false)}
-                  disabled={saveState === "saving"}
-                  className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
-                >
-                  💾 {mapId ? "Save now" : readOnly ? "Save to my account" : "Save map"}
-                </button>
-                {mapId && (
-                  <button className={btn} onClick={() => saveMap(true)}>
-                    Save a copy
-                  </button>
-                )}
-              </div>
-              <p
-                className={`text-xs ${
-                  saveState === "error" ? "text-red-600 dark:text-red-400" : "text-muted"
-                }`}
-              >
-                {saveLine}
-              </p>
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            {maps.map((m) => (
+              <li key={m.id}>
+                <ListRow
+                  as="div"
+                  icon="map"
+                  iconTone={m.id === mapId ? "primary" : "neutral"}
+                  title={
+                    <>
+                      {m.name}
+                      {m.id === mapId && <span className="ml-1.5 text-[13px] font-semibold text-primary">· open</span>}
+                    </>
+                  }
+                  sub={
+                    <>
+                      {m.stops?.length ?? 0} stops · {new Date(m.updated_at).toLocaleDateString()}
+                      <LinkMarker states={snrStates} id={m.id} />
+                    </>
+                  }
+                  onClick={() => openMap(m)}
+                  trailing={
+                    !readOnly && (
+                      <OverflowMenu
+                        label={`More actions for ${m.name}`}
+                        title={m.name}
+                        items={[
+                          { label: "Rename", icon: "edit", onClick: () => renameSaved(m) },
+                          { label: "Delete map", icon: "trash", danger: true, onClick: () => deleteSaved(m) },
+                        ]}
+                      />
+                    )
+                  }
+                />
+                {!readOnly && (snrStates.links.get(m.id)?.length || m.id === mapId) ? (
+                  <SnrItemBar kind="saved_map" id={m.id} title={m.name} states={snrStates} className="px-4 pb-3" onItemChanged={loadMaps} />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* ===== Trip ===== */}
+      <section ref={tripRef} className="scroll-mt-24 space-y-3" aria-labelledby="trip-h">
+        <SectionLabel
+          id="trip-h"
+          action={
+            stops.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={startNew}>
+                Clear
+              </Button>
+            )
+          }
+        >
+          Your trip · {stops.length}
+        </SectionLabel>
+
+        {stops.length > 0 && mode !== "off" && (
+          <div className="-mx-4 sm:mx-0">
+            <div className="overflow-hidden border-y border-line sm:rounded-2xl sm:border">
+              <RouteMap points={points} path={fresh && plan ? plan.path : null} onDetails={setSelectedId} />
             </div>
+          </div>
+        )}
 
-            {/* Create / refresh */}
-            {mode === "off" ? (
-              <div className="space-y-2">
-                <button
-                  onClick={locate}
-                  disabled={locating}
-                  className="flex min-h-14 w-full items-center justify-center rounded-xl bg-indigo-600 text-lg font-medium text-white disabled:opacity-60"
-                >
-                  {locating ? "Getting your location..." : "🗺 Create map from my location"}
-                </button>
-                {geoError && (
-                  <div className="space-y-2">
-                    <p className="text-sm text-red-600 dark:text-red-400">{geoError}</p>
-                    <button
-                      className={btn}
-                      onClick={() => {
-                        setGeoError("");
-                        setMode("free");
-                      }}
-                    >
-                      Continue without my location
-                    </button>
-                  </div>
-                )}
-                <p className="text-xs text-muted">
-                  The stops will be ordered automatically, starting from where you are now.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2 rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-900">
-                {mode === "origin" && origin ? (
-                  <p>
-                    📍 Starting from your location (±{Math.round(origin.acc)} m, updated{" "}
-                    {new Date(origin.at).toLocaleString()})
-                  </p>
-                ) : (
-                  <p>Planned without your location. The best starting stop was chosen.</p>
-                )}
-                <button className={btn} onClick={locate} disabled={locating}>
-                  {locating
-                    ? "Locating..."
-                    : mode === "origin"
-                    ? "🔄 Refresh my location"
-                    : "📍 Start from my location"}
-                </button>
-                {geoError && <p className="text-red-600 dark:text-red-400">{geoError}</p>}
-              </div>
-            )}
-
-            {/* Stops in visiting order */}
-            <ol className="space-y-2">
-              {orderedStops.map((s, i) => {
-                const leg = fresh && plan ? plan.legs[s.id] : null;
-                const last = i === orderedStops.length - 1 && (orderedStops.length > 1 || !!eo);
-                const lt = legText(leg);
-                return (
-                  <li
-                    key={s.id}
-                    className="flex items-center gap-2 rounded-xl border border-gray-300 p-2 dark:border-gray-700"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(s.id)}
-                      aria-label={`Details for stop ${i + 1}`}
-                      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
-                    >
-                      <span
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold text-white"
-                        style={{
-                          background:
-                            mode === "off"
-                              ? "#6b7280"
-                              : last
-                              ? "#dc2626"
-                              : i === 0 && !eo && orderedStops.length > 1
-                              ? "#16a34a"
-                              : "#4f46e5",
+        {/* the trip sheet under the map (it doesn't cover the map's OpenStreetMap credit): summary, actions, stops */}
+        <div className={cx(cardClass, "relative space-y-4 p-4")}>
+          {stops.length === 0 ? (
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-divider text-ink-2">
+                <Icon name="route" size={20} />
+              </span>
+              <p className="text-sm text-muted">Tick places below or add a stop by link. The best order is worked out for you.</p>
+            </div>
+          ) : (
+            <>
+              {/* route summary and actions */}
+              {mode === "off" ? (
+                <div className="space-y-2">
+                  <Button variant="primary" size="lg" icon="locate" className="w-full" onClick={locate} loading={locating} loadingText="Getting your location...">
+                    Create map from my location
+                  </Button>
+                  {geoError && (
+                    <div className="space-y-2">
+                      <ErrorText>{geoError}</ErrorText>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setGeoError("");
+                          setMode("free");
                         }}
                       >
-                        {mode === "off" ? "•" : i + 1}
-                      </span>
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <input
-                        className="w-full min-h-11 bg-transparent text-base font-medium outline-none"
-                        value={labels[s.id] ?? ""}
-                        onChange={(e) => rename(s.id, e.target.value)}
-                        aria-label={`Label for stop ${i + 1}`}
-                      />
+                        Continue without my location
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      {planning ? (
+                        <p className="text-[15px] font-semibold text-muted">Finding the best route...</p>
+                      ) : showSummary && plan ? (
+                        <p className="text-[17px] font-semibold text-ink">
+                          {plan.sec !== null ? `${formatKm(plan.km)} · ${formatDuration(plan.sec)}` : `≈ ${formatKm(plan.km)} straight line`}
+                        </p>
+                      ) : null}
+                      <p className="text-[13px] text-muted">
+                        {mode === "origin" && origin
+                          ? `From your location · ±${Math.round(origin.acc)} m · ${new Date(origin.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                          : "Best starting stop chosen"}
+                      </p>
+                    </div>
+                    <Button size="sm" variant="ghost" icon={mode === "origin" ? "refresh" : "locate"} onClick={locate} disabled={locating}>
+                      {locating ? "Locating..." : mode === "origin" ? "Refresh" : "From my location"}
+                    </Button>
+                  </div>
+                  {geoError && <ErrorText>{geoError}</ErrorText>}
+                  {showSummary && plan && !plan.path && (
+                    <Banner tone="attn">Road routes didn&apos;t load, so straight lines are shown. Try again in a moment.</Banner>
+                  )}
+                  <div className="flex gap-2">
+                    {gmaps && (
+                      <a href={gmaps} target="_blank" rel="noopener noreferrer" className={cx(buttonClass("primary"), "flex-1")}>
+                        <Icon name="external" size={18} />
+                        Open in Google Maps
+                      </a>
+                    )}
+                    {gmaps && (
+                      <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener noreferrer" className={btn}>
+                        <Icon name="message" size={18} />
+                        Share
+                      </a>
+                    )}
+                  </div>
+                  {orderedStops.length > gmapsLimit && (
+                    <p className="text-[13px] text-attn">
+                      Google Maps takes {gmapsLimit} stops{mode === "origin" ? " from your location" : ""}; the rest are only on this map.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* stops in visiting order */}
+              <ol className="-mx-4 divide-y divide-divider border-y border-divider">
+                {orderedStops.map((s, i) => {
+                  const leg = fresh && plan ? plan.legs[s.id] : null;
+                  const last = i === orderedStops.length - 1 && (orderedStops.length > 1 || !!eo);
+                  const lt = legText(leg);
+                  return (
+                    <li key={s.id} className="flex items-center gap-1 px-2 py-1">
                       <button
                         type="button"
                         onClick={() => setSelectedId(s.id)}
-                        className="block text-left font-mono text-xs text-muted"
+                        aria-label={`Details for stop ${i + 1}`}
+                        className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
                       >
-                        {s.lat.toFixed(5)}, {s.lng.toFixed(5)}
+                        <span
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-[13px] font-semibold text-white"
+                          style={{ background: stopColor(i, last) }}
+                        >
+                          {mode === "off" ? "•" : i + 1}
+                        </span>
                       </button>
-                      {lt && (
-                        <p className="text-xs text-muted">
-                          ↳ {lt} {i === 0 && eo ? "from you" : "from the previous stop"}
+                      <div className="min-w-0 flex-1">
+                        <input
+                          className="min-h-9 w-full rounded-md bg-transparent text-[15px] font-semibold text-ink outline-none focus:bg-ground"
+                          value={labels[s.id] ?? ""}
+                          onChange={(e) => rename(s.id, e.target.value)}
+                          aria-label={`Label for stop ${i + 1}`}
+                        />
+                        <p className="truncate text-[13px] text-muted">
+                          {lt ? `${lt} ${i === 0 && eo ? "from you" : "from previous"}` : `${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}`}
                         </p>
-                      )}
-                    </div>
-                    <button
-                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gray-400 text-sm"
-                      onClick={() => setSelectedId(s.id)}
-                      aria-label={`Details for stop ${i + 1}`}
-                    >
-                      ⓘ
-                    </button>
-                    <button
-                      className={buttonClass("danger", "icon")}
-                      onClick={() => removeStop(s.id)}
-                      aria-label="Remove stop"
-                    >
-                      ✕
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+                      </div>
+                      <IconButton icon="info" label={`Details for stop ${i + 1}`} onClick={() => setSelectedId(s.id)} />
+                      <IconButton icon="x" label="Remove stop" onClick={() => removeStop(s.id)} className="text-muted hover:text-danger" />
+                    </li>
+                  );
+                })}
+              </ol>
 
-            {mode !== "off" && (
-              <>
-                <RouteMap
-                  points={points}
-                  path={fresh && plan ? plan.path : null}
-                  onDetails={setSelectedId}
-                />
-
-                <div className="space-y-1 text-sm">
-                  {planning && <p className="text-muted">Finding the best route...</p>}
-                  {showSummary && plan && (
-                    <>
-                      <p className="font-medium">
-                        {plan.sec !== null
-                          ? `🚗 ${formatKm(plan.km)} · ${formatDuration(plan.sec)} by car`
-                          : `≈ ${formatKm(plan.km)} in a straight line`}
-                      </p>
-                      {!plan.path && (
-                        <p className="text-amber-600">
-                          Couldn&apos;t load road routes right now, so the order is based on
-                          straight-line distance and dashed lines are shown. Try refreshing in a
-                          moment.
-                        </p>
-                      )}
-                    </>
+              {/* save */}
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    className={cx(input, "min-w-0 flex-1")}
+                    placeholder="Map name, e.g. Zgharta run"
+                    aria-label="Map name"
+                    value={mapName}
+                    onChange={(e) => setMapName(e.target.value)}
+                  />
+                  <Button variant={mapId ? "secondary" : "primary"} size="lg" onClick={() => saveMap(false)} disabled={saveState === "saving"}>
+                    {mapId ? "Save" : readOnly ? "Save to mine" : "Save"}
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2">
+                  <p className={cx("min-w-0 flex-1 text-[13px]", saveState === "error" ? "text-danger" : "text-muted")}>{saveLine}</p>
+                  {mapId && (
+                    <Button size="sm" variant="ghost" icon="copy" onClick={() => saveMap(true)}>
+                      Save a copy
+                    </Button>
                   )}
                 </div>
+              </div>
+            </>
+          )}
 
-                <div className="flex flex-wrap gap-2">
-                  {gmaps && (
-                    <a href={gmaps} target="_blank" rel="noopener noreferrer" className={btn}>
-                      🧭 Open in Google Maps
-                    </a>
-                  )}
-                  {gmaps && (
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={btn}
-                    >
-                      💬 Share
-                    </a>
-                  )}
-                </div>
-                {orderedStops.length > gmapsLimit && (
-                  <p className="text-xs text-amber-600">
-                    Google Maps links support {gmapsLimit} stops
-                    {mode === "origin" ? " from your location" : ""}, so only the first{" "}
-                    {gmapsLimit} are included there. The map above shows all of them.
-                  </p>
-                )}
-              </>
+          {/* add a stop by link or coordinates */}
+          <form onSubmit={addCustom} className="space-y-2 border-t border-divider pt-4">
+            <p className="text-sm font-semibold text-ink-2">Add a stop</p>
+            <input
+              className={input}
+              placeholder="Google Maps link or coordinates"
+              aria-label="Google Maps link or coordinates"
+              value={customInput}
+              onChange={(e) => setCustomInput(e.target.value)}
+              inputMode="url"
+            />
+            {customInput.trim() && (
+              <input
+                className={input}
+                placeholder="Label for this stop (optional)"
+                aria-label="Label for this stop (optional)"
+                value={customLabel}
+                onChange={(e) => setCustomLabel(e.target.value)}
+              />
             )}
-          </>
+            <Button type="submit" icon="plus" className="w-full" disabled={adding || !customInput.trim()}>
+              {adding ? "Reading..." : "Add stop"}
+            </Button>
+          </form>
+        </div>
+      </section>
+
+      {/* ===== Pick locations ===== */}
+      <section className="space-y-3" aria-labelledby="pick-h">
+        <SectionLabel id="pick-h">Pick places · {items.length}</SectionLabel>
+        {viewing && (
+          <Banner tone="info" icon="eye">
+            A trip from {viewing.ownerName}&apos;s places stays on this device. Saving puts it in <strong>your</strong> account.
+          </Banner>
+        )}
+
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <Chip on={cityFilter === "all"} onClick={() => setCityFilter("all")}>
+            All · {items.length}
+          </Chip>
+          {cities.list.map((c) => (
+            <Chip key={c.key} on={cityFilter === c.key} onClick={() => setCityFilter(c.key)}>
+              {c.label} · {c.count}
+            </Chip>
+          ))}
+          {cities.none > 0 && (
+            <Chip on={cityFilter === NONE} onClick={() => setCityFilter(NONE)}>
+              No city · {cities.none}
+            </Chip>
+          )}
+        </div>
+
+        <SearchField label="Search saved locations" placeholder="Search name, description, address or city" value={search} onChange={setSearch} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" icon="check" onClick={selectAllShown} disabled={shown.length === 0}>
+            Select all shown · {shown.length}
+          </Button>
+          {cities.none > 0 && !detecting && !readOnly && (
+            <Button size="sm" variant="ghost" icon="pin" onClick={detectCities}>
+              Detect missing cities · {cities.none}
+            </Button>
+          )}
+          {detecting && (
+            <Button size="sm" onClick={() => (cancelDetect.current = true)}>
+              Stop
+            </Button>
+          )}
+        </div>
+        {detectMsg && <p className="text-[13px] text-muted">{detectMsg}</p>}
+        {hidden > 0 && (
+          <p className="text-[13px] text-muted">
+            {hidden} place{hidden > 1 ? "s" : ""} without coordinates can&apos;t be mapped.
+          </p>
+        )}
+
+        {loadingItems && items.length === 0 && <ListSkeleton rows={3} />}
+
+        {shown.length > 0 && (
+          <ul role="list" className="max-h-[60dvh] divide-y divide-divider overflow-y-auto rounded-2xl border border-line bg-surface">
+            {shown.map((i) => (
+              <li key={i.key} className="flex items-center gap-1 py-1 pr-2 pl-2">
+                <Checkbox
+                  className="min-w-0 flex-1 px-2 py-1.5"
+                  checked={selectedKeys.has(i.key)}
+                  onChange={() => toggleItem(i)}
+                  label={<span className="font-semibold">{i.name}</span>}
+                  sub={[i.description || i.address, i.source, i.city?.trim() || "no city"].filter(Boolean).join(" · ")}
+                />
+                {!readOnly && <IconButton icon="edit" label={`Edit city for ${i.name}`} onClick={() => editCity(i)} className="text-muted" />}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!loadingItems && shown.length === 0 && (
+          <EmptyState icon="pin" title={items.length === 0 ? "No saved places with coordinates yet" : "Nothing matches this filter"} />
         )}
       </section>
 

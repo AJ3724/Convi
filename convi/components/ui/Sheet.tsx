@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -83,7 +84,7 @@ export function Sheet({
     <div className="fixed inset-0 z-[1100] flex items-end justify-center sm:items-center sm:p-4">
       <div
         aria-hidden
-        className="absolute inset-0 bg-black/50"
+        className="absolute inset-0 bg-ink/40"
         onClick={() => dismissable && closeRef.current()}
       />
       <div
@@ -94,13 +95,14 @@ export function Sheet({
         aria-describedby={description ? descId : undefined}
         tabIndex={-1}
         className={cx(
-          "relative flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-xl outline-none dark:bg-zinc-900 sm:rounded-2xl",
+          "relative flex max-h-[90dvh] w-full max-w-lg flex-col rounded-t-2xl border border-line bg-surface outline-none sm:rounded-2xl",
           className
         )}
       >
-        <div className="flex items-start gap-3 px-4 pt-4">
+        <span aria-hidden className="mx-auto mt-2 h-1 w-9 rounded-full bg-line sm:hidden" />
+        <div className="flex items-start gap-3 px-5 pt-3 sm:pt-5">
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="break-words text-lg font-semibold">
+            <h2 id={titleId} className="break-words text-[17px] font-semibold text-ink">
               {title}
             </h2>
             {description && (
@@ -114,15 +116,15 @@ export function Sheet({
               type="button"
               onClick={() => closeRef.current()}
               aria-label="Close"
-              className="-mr-2 -mt-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg text-muted hover:bg-gray-100 dark:hover:bg-zinc-800"
+              className="-mr-3 -mt-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-muted hover:bg-divider hover:text-ink"
             >
-              ✕
+              <Icon name="x" size={20} />
             </button>
           )}
         </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">{children}</div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex flex-wrap gap-2 border-t border-gray-200 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-gray-700">
+          <div className="flex flex-wrap gap-2 border-t border-divider px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {footer}
           </div>
         )}

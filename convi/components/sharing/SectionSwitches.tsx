@@ -1,9 +1,11 @@
 "use client";
 
 import { cx } from "@/components/ui/styles";
-import { SECTIONS, SECTION_ICON, SECTION_LABEL, SENSITIVE_SECTIONS, type Section } from "@/lib/sharing/kinds";
+import { Icon } from "@/components/ui/Icon";
+import { SECTION_ICON_NAME } from "@/components/ui/sectionIcons";
+import { SECTIONS, SECTION_LABEL, SENSITIVE_SECTIONS, type Section } from "@/lib/sharing/kinds";
 
-// Six on/off switches, one per section. Big rows (44px+), work in dark and light mode.
+// Six on/off switch rows, one per section. Contacts and Emails carry a one-line amber warning.
 export function SectionSwitches({
   value,
   onToggle,
@@ -18,9 +20,10 @@ export function SectionSwitches({
   label: string;
 }) {
   return (
-    <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 dark:divide-gray-800 dark:border-gray-800" aria-label={label}>
+    <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface" aria-label={label}>
       {SECTIONS.map((s) => {
         const on = value.includes(s);
+        const sensitive = SENSITIVE_SECTIONS.includes(s);
         return (
           <li key={s}>
             <button
@@ -29,14 +32,19 @@ export function SectionSwitches({
               aria-checked={on}
               disabled={disabled || busy === s}
               onClick={() => onToggle(s, !on)}
-              className="flex min-h-12 w-full items-center gap-3 px-3 text-left disabled:opacity-60"
+              className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-ground disabled:opacity-60"
             >
-              <span aria-hidden className="text-xl">
-                {SECTION_ICON[s]}
+              <span aria-hidden className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-divider text-ink-2">
+                <Icon name={SECTION_ICON_NAME[s]} size={18} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block font-medium">{SECTION_LABEL[s]}</span>
-                {SENSITIVE_SECTIONS.includes(s) && <span className="block text-xs text-muted">Other people&apos;s details</span>}
+                <span className="block text-[15px] font-semibold text-ink">{SECTION_LABEL[s]}</span>
+                {sensitive && (
+                  <span className="mt-0.5 flex items-center gap-1 text-[13px] text-attn">
+                    <Icon name="alert" size={14} />
+                    Shows other people&apos;s details
+                  </span>
+                )}
               </span>
               <Switch on={on} />
             </button>
@@ -47,62 +55,11 @@ export function SectionSwitches({
   );
 }
 
+// The visual track of a switch (the row itself is the role="switch" button)
 export function Switch({ on }: { on: boolean }) {
   return (
-    <span
-      aria-hidden
-      className={cx(
-        "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
-        on ? "bg-teal-600" : "bg-gray-300 dark:bg-zinc-700"
-      )}
-    >
-      <span
-        className={cx(
-          "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
-          on ? "translate-x-6" : "translate-x-1"
-        )}
-      />
-      <span className="sr-only">{on ? "On" : "Off"}</span>
+    <span aria-hidden className={cx("relative inline-block h-[26px] w-[46px] shrink-0 rounded-full transition-colors", on ? "bg-primary" : "bg-switch-off")}>
+      <span className={cx("absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-white transition-transform", on && "translate-x-5")} />
     </span>
-  );
-}
-
-// Small on/off chips for one member in "different per member" mode (wrap, never scroll sideways)
-export function SectionChips({
-  value,
-  onToggle,
-  busy = null,
-  who,
-}: {
-  value: readonly Section[];
-  onToggle: (s: Section, on: boolean) => void;
-  busy?: Section | null;
-  who: string;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {SECTIONS.map((s) => {
-        const on = value.includes(s);
-        return (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={on}
-            aria-label={`${SECTION_LABEL[s]} for ${who}: ${on ? "on, tap to turn off" : "off, tap to turn on"}`}
-            disabled={busy === s}
-            onClick={() => onToggle(s, !on)}
-            className={cx(
-              "inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-sm disabled:opacity-50",
-              on
-                ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950 dark:text-teal-100"
-                : "border-gray-300 text-muted dark:border-gray-700"
-            )}
-          >
-            <span aria-hidden>{on ? "✓" : SECTION_ICON[s]}</span>
-            {SECTION_LABEL[s]}
-          </button>
-        );
-      })}
-    </div>
   );
 }

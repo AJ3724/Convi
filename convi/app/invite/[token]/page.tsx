@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import PageHeader from "@/components/PageHeader";
+import AuthCard from "@/components/shell/AuthCard";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
-import { cardClass, cx, pageClass } from "@/components/ui/styles";
+import { Banner, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { IconBadge } from "@/components/ui/Icon";
+import { SECTION_ICON_NAME } from "@/components/ui/sectionIcons";
 import { api } from "@/lib/api";
 import { hardNavigate } from "@/lib/session";
 import { useMe } from "@/lib/me";
-import { SECTION_ICON, SECTION_LABEL, TOKEN_RE, sortSections, type Section } from "@/lib/sharing/kinds";
+import { SECTION_LABEL, TOKEN_RE, sortSections, type Section } from "@/lib/sharing/kinds";
 
 type Preview = {
   id: string;
@@ -56,44 +57,55 @@ export default function InvitePage() {
     setDone(accept ? "accepted" : "declined");
   }
 
-  return (
-    <main className={pageClass}>
-      <PageHeader title="Invitation" back="/dashboard" />
+  const home = <ButtonLink href="/dashboard" className="w-full">Home</ButtonLink>;
 
+  return (
+    <AuthCard
+      wide
+      title={
+        done === "accepted"
+          ? preview?.type === "group"
+            ? `You joined ${preview.group_name}`
+            : "Accepted"
+          : done === "declined"
+            ? "Invitation declined"
+            : "Invitation"
+      }
+      sub={!done && !error && !me.acting ? "Accounts are created by the administrator." : undefined}
+    >
       {me.acting ? (
-        <EmptyState icon="🔒" title={`Exit "Open as user" first.`}>
-          Invitations can only be answered by the account owner themselves.
-        </EmptyState>
+        <Banner tone="danger" title={`Exit "Open as user" first.`}>
+          Only the account owner can answer an invitation.
+        </Banner>
       ) : done === "accepted" ? (
-        <EmptyState
-          icon="✅"
-          title={preview?.type === "group" ? `You joined "${preview.group_name}".` : "Accepted."}
-          action={
-            <Button variant="primary" onClick={() => hardNavigate("/sharing")}>
-              Open Sharing
-            </Button>
-          }
-        >
-          You&apos;ll find their screens under Sharing → Shared with me. Nothing of yours is visible to anyone until you
-          turn it on in Sharing → My access settings.
-        </EmptyState>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Their screens are in Sharing. Nothing of yours is visible until you turn it on.</p>
+          <Button variant="primary" size="lg" className="w-full" onClick={() => hardNavigate("/sharing")}>
+            Open Sharing
+          </Button>
+        </div>
       ) : done === "declined" ? (
-        <EmptyState icon="👋" title="Invitation declined." action={<ButtonLink href="/dashboard">Home</ButtonLink>} />
+        home
       ) : error ? (
-        <EmptyState icon="🔗" title={error} action={<ButtonLink href="/dashboard">Home</ButtonLink>}>
-          Ask the person who invited you for a new link. Links expire, can be used a limited number of times, and some
-          only work for one specific account.
-        </EmptyState>
+        <div className="space-y-4">
+          <Banner tone="attn" title={error}>
+            Ask for a new link. Links expire, have a use limit, and some work for one account only.
+          </Banner>
+          {home}
+        </div>
       ) : !preview ? (
-        <ListSkeleton rows={2} className="h-24" />
+        <ListSkeleton rows={2} />
       ) : (
-        <section className={cx(cardClass, "space-y-4 p-4")}>
-          <p className="text-lg">
+        <div className="space-y-5">
+          <p className="text-[17px] leading-snug text-ink">
             <strong>{preview.inviter_name}</strong>{" "}
             {preview.type === "group" ? (
               <>
-                invites you to join the group <strong>{preview.group_name}</strong> ({preview.member_count} member
-                {preview.member_count === 1 ? "" : "s"}).
+                invites you to <strong>{preview.group_name}</strong>
+                <span className="text-muted">
+                  {" "}
+                  · {preview.member_count} member{preview.member_count === 1 ? "" : "s"}
+                </span>
               </>
             ) : (
               <>wants to connect with you.</>
@@ -101,19 +113,20 @@ export default function InvitePage() {
           </p>
 
           {preview.type === "group" ? (
-            <div className="space-y-2 text-sm">
-              <ul className="list-disc space-y-1 pl-5">
+            <div className="space-y-3">
+              <ul className="space-y-1.5 text-sm text-ink-2">
                 <li>Members see each other&apos;s names.</li>
-                <li>Each member decides what the others may open of theirs. Nothing of yours is shown by joining.</li>
+                <li>Joining shows nothing of yours. Each member chooses what others may open.</li>
                 <li>You can leave at any time; access then ends both ways.</li>
               </ul>
               {preview.group_access.length > 0 && (
-                <div className="rounded-xl bg-gray-100 p-3 dark:bg-zinc-800">
-                  <p className="font-medium">When you join you&apos;ll be able to open:</p>
-                  <ul className="mt-1 space-y-1">
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-ink-2">You&apos;ll be able to open</p>
+                  <ul className="divide-y divide-divider rounded-xl border border-line">
                     {preview.group_access.map((g, i) => (
-                      <li key={i}>
-                        {g.name}: {sortSections(g.sections).map((s) => `${SECTION_ICON[s]} ${SECTION_LABEL[s]}`).join(", ")}
+                      <li key={i} className="px-3.5 py-2.5 text-sm">
+                        <span className="font-semibold text-ink">{g.name}</span>
+                        <span className="text-muted"> · {sortSections(g.sections).map((s) => SECTION_LABEL[s]).join(", ")}</span>
                       </li>
                     ))}
                   </ul>
@@ -122,39 +135,36 @@ export default function InvitePage() {
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-sm">You&apos;ll be able to open these screens of theirs, read-only:</p>
+              <p className="text-sm font-semibold text-ink-2">You&apos;ll be able to open, read-only</p>
               {preview.sections.length === 0 ? (
-                <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-800">Nothing yet. They can turn sections on later.</p>
+                <p className="rounded-xl bg-ground px-3.5 py-3 text-sm text-muted">Nothing yet. They can turn sections on later.</p>
               ) : (
                 <ul className="grid grid-cols-2 gap-2">
                   {sortSections(preview.sections).map((s) => (
-                    <li key={s} className="rounded-xl bg-gray-100 p-3 font-medium dark:bg-zinc-800">
-                      {SECTION_ICON[s]} {SECTION_LABEL[s]}
+                    <li key={s} className="flex items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 text-sm font-semibold">
+                      <IconBadge name={SECTION_ICON_NAME[s]} size={32} />
+                      {SECTION_LABEL[s]}
                     </li>
                   ))}
                 </ul>
               )}
               {preview.allow_copy && <p className="text-sm text-muted">You may copy things into your own account.</p>}
-              <p className="text-xs text-muted">Accepting shows them nothing of yours. You choose that yourself, later.</p>
+              <p className="text-[13px] text-muted">Accepting shows them nothing of yours.</p>
             </div>
           )}
 
-          <p className="text-xs text-muted">Valid until {new Date(preview.expires_at).toLocaleString()}.</p>
+          <p className="text-[13px] text-muted">Valid until {new Date(preview.expires_at).toLocaleString()}</p>
           <ErrorText>{error}</ErrorText>
           <div className="flex gap-2">
-            <Button variant="primary" size="lg" className="flex-1" onClick={() => respond(true)} loading={busy === "accept"}>
-              Accept
-            </Button>
             <Button size="lg" className="flex-1" onClick={() => respond(false)} disabled={!!busy}>
               Decline
             </Button>
+            <Button variant="primary" size="lg" className="flex-1" onClick={() => respond(true)} loading={busy === "accept"}>
+              Accept
+            </Button>
           </div>
-        </section>
+        </div>
       )}
-
-      <p className="text-center text-xs text-muted">
-        Don&apos;t have a Convi account? Accounts are created by the administrator only. Ask the person who invited you.
-      </p>
-    </main>
+    </AuthCard>
   );
 }

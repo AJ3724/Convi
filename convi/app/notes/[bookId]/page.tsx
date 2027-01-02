@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "@/components/AppLink";
 import { useParams, useRouter } from "next/navigation";
 import { useOwnerId } from "@/lib/me";
 import { useReadOnly } from "@/lib/viewing";
@@ -12,11 +11,12 @@ import PageHeader from "@/components/PageHeader";
 import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { ListRow } from "@/components/ui/List";
+import { OverflowMenu } from "@/components/ui/Controls";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, pageClass } from "@/components/ui/styles";
+import { pageClass } from "@/components/ui/styles";
 
 type PageRow = { id: string; title: string; updated_at: string };
 type Data = { title: string | null; pages: PageRow[] };
@@ -27,7 +27,6 @@ export default function BookPage() {
   const supabase = useMemo(() => createClient(), []);
   const dialogs = useDialogs();
   const toast = useToast();
-  const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
 
   const readOnly = useReadOnly();
@@ -59,8 +58,9 @@ export default function BookPage() {
   const snrStates = useItemStates("page");
   const bookStates = useItemStates("book");
 
-  async function addPage(e: React.FormEvent) {
-    e.preventDefault();
+  async function addPage() {
+    const title = await dialogs.prompt({ title: "New page", label: "Page title", placeholder: "Untitled", confirmLabel: "Create" });
+    if (title === null) return;
     setBusy(true);
     const { data, error } = await supabase
       .from("pages")
@@ -96,7 +96,7 @@ export default function BookPage() {
       <main className={pageClass}>
         <PageHeader title="Book not found" back="/notes" />
         <EmptyState
-          icon="📖"
+          icon="notes"
           title="This book doesn't exist or was deleted."
           action={<ButtonLink href="/notes">Back to Notes</ButtonLink>}
         />
@@ -106,7 +106,18 @@ export default function BookPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title={q.data ? `📖 ${q.data.title}` : "…"} back="/notes" />
+      <PageHeader
+        title={q.data?.title ?? "…"}
+        back="/notes"
+        sub={q.data ? `${pages.length} page${pages.length === 1 ? "" : "s"}` : undefined}
+        actions={
+          canWrite && (
+            <Button variant="primary" icon="plus" onClick={addPage} loading={busy}>
+              Page
+            </Button>
+          )
+        }
+      />
       {readOnly && q.data?.title && <CopyButton kind="book" refId={bookId} />}
       {canWrite && q.data?.title && (
         <SnrItemBar
@@ -119,55 +130,55 @@ export default function BookPage() {
         />
       )}
 
-      {canWrite && (
-        <form onSubmit={addPage} className="flex items-end gap-2">
-          <TextField
-            label="New page title"
-            hideLabel
-            className="min-w-0 flex-1"
-            placeholder="New page title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <Button type="submit" variant="primary" className="shrink-0" loading={busy}>
-            + Add
-          </Button>
-        </form>
-      )}
-
       <ErrorText>{q.error}</ErrorText>
 
       {q.loading ? (
-        <ListSkeleton rows={4} className="h-16" />
+        <ListSkeleton rows={4} />
       ) : pages.length === 0 ? (
         !q.error && (
-          <EmptyState icon="📄" title="No pages yet">
-            {canWrite ? "Add a page above to start writing." : null}
-          </EmptyState>
+          <EmptyState
+            icon="file"
+            title="No pages yet"
+            action={
+              canWrite && (
+                <Button variant="primary" icon="plus" onClick={addPage}>
+                  New page
+                </Button>
+              )
+            }
+          />
         )
       ) : (
         <>
-        {canWrite && (
-          <div className="flex justify-end">
+          {canWrite && (
             <SendManyButton states={snrStates} choices={pages.map((p) => ({ kind: "page" as const, id: p.id, title: p.title }))} />
-          </div>
-        )}
-        <ul className="space-y-3">
-          {pages.map((p) => (
-            <li key={p.id} className={`${cardClass} flex items-center gap-2 p-3 pl-4`}>
-              <Link href={`/notes/${bookId}/${p.id}`} className="min-h-11 min-w-0 flex-1">
-                <p className="truncate font-semibold">📄 {p.title}</p>
-                <p className="text-xs text-muted">Updated {new Date(p.updated_at).toLocaleString()}</p>
-                <LinkMarker states={snrStates} id={p.id} />
-              </Link>
-              {canWrite && (
-                <Button variant="danger" onClick={() => removePage(p)} aria-label={`Delete page ${p.title}`}>
-                  Delete
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+          )}
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            {pages.map((p) => (
+              <ListRow
+                key={p.id}
+                icon="file"
+                iconTone="neutral"
+                title={p.title}
+                sub={
+                  <>
+                    Updated {new Date(p.updated_at).toLocaleDateString()}
+                    <LinkMarker states={snrStates} id={p.id} />
+                  </>
+                }
+                href={`/notes/${bookId}/${p.id}`}
+                trailing={
+                  canWrite && (
+                    <OverflowMenu
+                      label={`More actions for ${p.title}`}
+                      title={p.title}
+                      items={[{ label: "Delete page", icon: "trash", danger: true, onClick: () => removePage(p) }]}
+                    />
+                  )
+                }
+              />
+            ))}
+          </ul>
         </>
       )}
     </main>

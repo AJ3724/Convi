@@ -5,7 +5,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx } from "@/components/ui/styles";
+import { Icon, IconBadge } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import type { Overview } from "@/lib/sharing/client";
@@ -79,16 +79,16 @@ export default function ShareWizard({
   }
 
   const titles: Record<Step, string> = {
-    person: "📤 Share with a person",
-    mode: `📤 Share with ${name}`,
-    live: `👁️ What ${name} can view`,
-    copy: `📨 Send ${name} a copy`,
+    person: "Share with a person",
+    mode: `Share with ${name}`,
+    live: `What ${name} can view`,
+    copy: `Send ${name} a copy`,
   };
   const descriptions: Record<Step, string> = {
-    person: "Step 1 of 3: who? Only people you're connected with or share a group with.",
-    mode: "Step 2 of 3: how?",
-    live: `Step 3 of 3: ${name} can open these sections of yours, read-only, and always sees your latest version. Switch any off at any time.`,
-    copy: `Step 3 of 3: tick what to send. ${name} gets an own copy to change; you can send each other your changes to review.`,
+    person: "Step 1 of 3 · People you're connected with",
+    mode: "Step 2 of 3 · How?",
+    live: `Step 3 of 3 · Read-only, always your latest version`,
+    copy: `Step 3 of 3 · ${name} gets their own copy to change`,
   };
 
   const back = step === "mode" ? "person" : step === "live" || step === "copy" ? "mode" : null;
@@ -101,6 +101,16 @@ export default function ShareWizard({
       description={descriptions[step]}
       footer={
         <>
+          {back && (
+            <Button className="flex-1" onClick={() => setStep(back)}>
+              Back
+            </Button>
+          )}
+          {!back && (
+            <Button className="flex-1" onClick={onClose}>
+              Cancel
+            </Button>
+          )}
           {step === "person" && (
             <Button variant="primary" className="flex-1" disabled={!to} onClick={() => setStep("mode")}>
               Next
@@ -116,8 +126,6 @@ export default function ShareWizard({
               Done
             </Button>
           )}
-          {back && <Button onClick={() => setStep(back)}>Back</Button>}
-          {!back && <Button onClick={onClose}>Cancel</Button>}
         </>
       }
     >
@@ -128,23 +136,26 @@ export default function ShareWizard({
           <button
             type="button"
             onClick={() => setStep("live")}
-            className={cx(cardClass, "min-h-11 space-y-1 border-teal-500 p-3 text-left hover:bg-teal-50 dark:hover:bg-teal-950/40")}
+            className="flex min-h-11 items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-colors hover:border-primary hover:bg-primary-tint"
           >
-            <span className="block font-semibold">👁️ Let them view my screens (live)</span>
-            <span className="block text-sm text-muted">
-              They see your folders, notes, maps… as they are now, read-only. Nothing is copied. You choose which sections.
+            <IconBadge name="eye" size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">Let them view my screens</span>
+              <span className="block text-[13px] text-muted">Live and read-only. Nothing is copied. You pick the sections.</span>
             </span>
+            <Icon name="chevronRight" size={18} className="mt-3 text-faint" />
           </button>
           <button
             type="button"
             onClick={() => setStep("copy")}
-            className={cx(cardClass, "min-h-11 space-y-1 border-indigo-500 p-3 text-left hover:bg-indigo-50 dark:hover:bg-indigo-950/40")}
+            className="flex min-h-11 items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-colors hover:border-primary hover:bg-primary-tint"
           >
-            <span className="block font-semibold">📨 Send a copy they can edit and send back</span>
-            <span className="block text-sm text-muted">
-              They get their own copy of a folder, a notes book, a map… to change freely. Each of you can send the other
-              your changes; you review them before anything changes on your side.
+            <IconBadge name="send" size={40} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">Send a copy they can edit</span>
+              <span className="block text-[13px] text-muted">They change their copy and can send changes back for you to review.</span>
             </span>
+            <Icon name="chevronRight" size={18} className="mt-3 text-faint" />
           </button>
         </div>
       )}
@@ -159,9 +170,7 @@ export default function ShareWizard({
           />
         ) : (
           <div className="space-y-3">
-            <p className="text-sm">
-              You share a group with {name}. What group members can view of yours is set per group, in My access settings.
-            </p>
+            <p className="text-sm text-ink-2">You share a group with {name}. Group access is set per group in My access.</p>
             <Button
               variant="primary"
               className="w-full"
@@ -170,7 +179,7 @@ export default function ShareWizard({
                 onOpenAccess();
               }}
             >
-              Open My access settings
+              Open My access
             </Button>
           </div>
         ))}

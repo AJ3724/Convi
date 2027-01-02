@@ -12,10 +12,13 @@ import SnrItemBar, { LinkMarker, SendManyButton } from "@/components/snr/SnrItem
 import { useItemStates } from "@/lib/snr/client";
 import { useHashTarget } from "@/lib/useHashTarget";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { SearchField } from "@/components/ui/Field";
+import { Banner, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Icon, IconBadge } from "@/components/ui/Icon";
+import { OverflowMenu } from "@/components/ui/Controls";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { buttonClass, cardClass, inputClass, pageClass } from "@/components/ui/styles";
+import { buttonClass, cardClass, cx, inputClass, pageClass } from "@/components/ui/styles";
 
 type Loc = {
   id: string;
@@ -28,7 +31,7 @@ type Loc = {
 };
 type Pos = { lat: number; lng: number; acc: number };
 
-const btn = buttonClass("secondary");
+const btn = buttonClass("secondary", "sm");
 const input = inputClass;
 
 const coordText = (l: { latitude: number; longitude: number }) =>
@@ -178,39 +181,34 @@ export default function LocationsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="🔥 Hot locations" back="/dashboard" />
+      <PageHeader
+        title="Hot locations"
+        sub={items.length ? `${items.length} saved spot${items.length === 1 ? "" : "s"}` : undefined}
+        actions={
+          !readOnly &&
+          !pos && (
+            <Button variant="primary" icon="locate" onClick={locate} loading={locating} loadingText="Locating...">
+              Save here
+            </Button>
+          )
+        }
+      />
       {readOnly && items.length > 0 && <CopyButton kind="hot_locations" />}
 
       {/* Capture (not while viewing someone else's) */}
-      {readOnly ? null : !pos ? (
-        <div className="space-y-2">
-          <button
-            onClick={locate}
-            disabled={locating}
-            className="flex min-h-14 w-full items-center justify-center rounded-xl bg-indigo-600 text-lg font-medium text-white disabled:opacity-60"
-          >
-            {locating ? "Getting your location..." : "📍 Save my current location"}
-          </button>
-          <ErrorText>{geoError}</ErrorText>
-        </div>
-      ) : (
-        <form
-          onSubmit={save}
-          className={`${cardClass} space-y-3 p-4`}
-          noValidate
-        >
-          <div>
-            <p className="text-sm font-medium">📍 Location found</p>
-            <p className="font-mono text-sm text-muted">
-              {pos.lat.toFixed(6)}, {pos.lng.toFixed(6)}
-            </p>
-            <p className="text-xs text-muted">Accuracy: about ±{Math.round(pos.acc)} m</p>
-            {pos.acc > 100 && (
-              <p className="mt-1 text-xs text-amber-600">
-                Low accuracy. Tap “Refresh location”, ideally outdoors, before saving.
+      {!readOnly && !pos && <ErrorText>{geoError}</ErrorText>}
+      {!readOnly && pos && (
+        <form onSubmit={save} className={cx(cardClass, "space-y-4 p-4")} noValidate>
+          <div className="flex items-start gap-3">
+            <IconBadge name="locate" size={40} />
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-ink">Location found</p>
+              <p className="font-mono text-[13px] text-muted">
+                {pos.lat.toFixed(6)}, {pos.lng.toFixed(6)} · ±{Math.round(pos.acc)} m
               </p>
-            )}
+            </div>
           </div>
+          {pos.acc > 100 && <Banner tone="attn">Low accuracy. Refresh, ideally outdoors, before saving.</Banner>}
 
           <input
             className={input}
@@ -230,16 +228,16 @@ export default function LocationsPage() {
             onChange={(e) => setDescription(e.target.value)}
           />
 
-          <div className="flex gap-2">
-            <Button type="submit" variant="primary" size="lg" className="flex-1" loading={saving} loadingText="Saving...">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="ghost" onClick={cancelCapture}>
+              Cancel
+            </Button>
+            <Button size="sm" icon="refresh" onClick={locate} disabled={locating}>
+              {locating ? "Locating..." : "Refresh"}
+            </Button>
+            <Button type="submit" variant="primary" className="ml-auto min-w-28" loading={saving} loadingText="Saving...">
               Save
             </Button>
-            <button type="button" className={btn} onClick={locate} disabled={locating}>
-              {locating ? "..." : "Refresh location"}
-            </button>
-            <button type="button" className={btn} onClick={cancelCapture}>
-              Cancel
-            </button>
           </div>
           <ErrorText>{geoError}</ErrorText>
         </form>
@@ -250,139 +248,120 @@ export default function LocationsPage() {
       {lq.loading && <ListSkeleton rows={3} />}
 
       {items.length > 0 && (
-        <div className="flex gap-2">
-          <input
-            type="search"
-            aria-label="Search hot locations"
-            className={`${input} min-w-0 flex-1`}
-            placeholder="Search name or description"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+        <div className="flex items-center gap-2">
+          <SearchField className="min-w-0 flex-1" label="Search hot locations" placeholder="Search name or description" value={search} onChange={setSearch} />
           {!readOnly && (
             <SendManyButton states={snrStates} choices={items.map((l) => ({ kind: "hot_location" as const, id: l.id, title: l.name }))} />
           )}
         </div>
       )}
 
-      <ul className="space-y-3">
-        {shown.map((l) => {
-          const open = openId === l.id;
-          const editing = editId === l.id;
-          return (
-            <li
-              key={l.id}
-              id={`loc-${l.id}`}
-              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700 ${
-                highlight === l.id ? "ring-2 ring-indigo-500" : ""
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => toggleOpen(l.id)}
-                aria-expanded={open}
-                className="flex w-full items-start gap-3 p-4 text-left"
-              >
-                <span className="block min-w-0 flex-1 space-y-1">
-                  <span className="block break-words font-semibold">📍 {l.name}</span>
-                  {l.description && (
-                    <span className="block break-words text-sm">{l.description}</span>
-                  )}
-                  <span className="block text-xs text-muted">
-                    {new Date(l.created_at).toLocaleString()}
-                  </span>
-                  <LinkMarker states={snrStates} id={l.id} />
-                </span>
-                <span
-                  className={`shrink-0 text-muted transition-transform ${
-                    open ? "rotate-180" : ""
-                  }`}
-                  aria-hidden
+      {shown.length > 0 && (
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+          {shown.map((l) => {
+            const open = openId === l.id;
+            const editing = editId === l.id;
+            return (
+              <li key={l.id} id={`loc-${l.id}`} className={cx("scroll-mt-24 transition-colors duration-700", highlight === l.id && "bg-primary-tint")}>
+                <button
+                  type="button"
+                  onClick={() => toggleOpen(l.id)}
+                  aria-expanded={open}
+                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-ground"
                 >
-                  ▾
-                </span>
-              </button>
+                  <IconBadge name="flame" tone="neutral" size={40} />
+                  <span className="block min-w-0 flex-1">
+                    <span className="block break-words text-[15px] font-semibold text-ink">{l.name}</span>
+                    <span className="block truncate text-[13px] text-muted">
+                      {l.description || new Date(l.created_at).toLocaleDateString()}
+                    </span>
+                    <LinkMarker states={snrStates} id={l.id} />
+                  </span>
+                  <Icon name="chevronDown" size={18} className={cx("text-faint transition-transform", open && "rotate-180")} />
+                </button>
 
-              {open && (
-                <div className="space-y-3 border-t border-gray-300 p-4 dark:border-gray-700">
-                  {editing ? (
-                    <div className="space-y-3">
-                      <input
-                        className={input}
-                        placeholder="Name"
-                        aria-label="Name"
-                        value={eName}
-                        onChange={(e) => setEName(e.target.value)}
-                      />
-                      <textarea
-                        className={`${input} resize-none`}
-                        rows={2}
-                        placeholder="Description"
-                        aria-label="Description"
-                        value={eDesc}
-                        onChange={(e) => setEDesc(e.target.value)}
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white"
-                          onClick={() => saveEdit(l)}
-                        >
-                          Save
-                        </button>
-                        <button className={`${btn} flex-1`} onClick={() => setEditId(null)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="text-sm text-muted">
-                        <p className="font-mono">{coordText(l)}</p>
-                        {l.accuracy_m !== null && (
-                          <p className="text-xs">Accuracy ±{Math.round(l.accuracy_m)} m</p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <a href={mapUrl(l)} target="_blank" rel="noopener noreferrer" className={btn}>
-                          🗺 Open map
-                        </a>
-                        <button className={btn} onClick={() => copyCoords(l)}>
-                          {copied === l.id ? "Copied ✓" : "📋 Copy coords"}
-                        </button>
-                        <a
-                          href={whatsappShare(l)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={btn}
-                        >
-                          💬 Send via WhatsApp
-                        </a>
-                      </div>
-                      {!readOnly && (
+                {open && (
+                  <div className="space-y-4 px-4 pt-1 pb-4">
+                    {editing ? (
+                      <div className="space-y-3">
+                        <input className={input} placeholder="Name" aria-label="Name" value={eName} onChange={(e) => setEName(e.target.value)} />
+                        <textarea
+                          className={`${input} resize-none`}
+                          rows={2}
+                          placeholder="Description"
+                          aria-label="Description"
+                          value={eDesc}
+                          onChange={(e) => setEDesc(e.target.value)}
+                        />
                         <div className="flex gap-2">
-                          <button className={btn} onClick={() => startEdit(l)}>
-                            ✏️ Edit
-                          </button>
-                          <Button variant="danger" className="ml-auto" onClick={() => remove(l)}>
-                            Delete
+                          <Button className="flex-1" onClick={() => setEditId(null)}>
+                            Cancel
+                          </Button>
+                          <Button variant="primary" className="flex-1" onClick={() => saveEdit(l)}>
+                            Save
                           </Button>
                         </div>
-                      )}
-                      {!readOnly && (
-                        <SnrItemBar kind="hot_location" id={l.id} title={l.name} states={snrStates} onItemChanged={load} />
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {!lq.loading && shown.length === 0 && !lq.error && (
-        <EmptyState icon="📍" title={items.length === 0 ? "No saved locations yet" : "Nothing matches your search."}>
-          {items.length === 0 && "Tap “Save my current location” while you're at a spot you want to remember."}
-        </EmptyState>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="rounded-xl bg-ground px-3.5 py-3 text-sm text-ink-2">
+                          <p className="font-mono text-[13px]">{coordText(l)}</p>
+                          <p className="text-[13px] text-muted">
+                            {new Date(l.created_at).toLocaleString()}
+                            {l.accuracy_m !== null && ` · ±${Math.round(l.accuracy_m)} m`}
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                          <a href={mapUrl(l)} target="_blank" rel="noopener noreferrer" className={btn}>
+                            <Icon name="map" size={18} />
+                            Open map
+                          </a>
+                          <button className={btn} onClick={() => copyCoords(l)}>
+                            <Icon name={copied === l.id ? "check" : "copy"} size={18} />
+                            {copied === l.id ? "Copied" : "Copy coords"}
+                          </button>
+                          <a href={whatsappShare(l)} target="_blank" rel="noopener noreferrer" className={cx(btn, "col-span-2")}>
+                            <Icon name="message" size={18} />
+                            Send via WhatsApp
+                          </a>
+                        </div>
+                        {!readOnly && (
+                          <div className="flex items-center gap-2">
+                            <Button size="sm" icon="edit" onClick={() => startEdit(l)}>
+                              Edit
+                            </Button>
+                            <div className="ml-auto">
+                              <OverflowMenu
+                                label={`More actions for ${l.name}`}
+                                title={l.name}
+                                items={[{ label: "Delete location", icon: "trash", danger: true, onClick: () => remove(l) }]}
+                              />
+                            </div>
+                          </div>
+                        )}
+                        {!readOnly && <SnrItemBar kind="hot_location" id={l.id} title={l.name} states={snrStates} onItemChanged={load} />}
+                      </>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!lq.loading && shown.length === 0 && !lq.error && !pos && (
+        <EmptyState
+          icon="flame"
+          title={items.length === 0 ? "No saved spots yet" : "Nothing matches your search"}
+          action={
+            items.length === 0 &&
+            !readOnly && (
+              <Button variant="primary" icon="locate" onClick={locate} loading={locating}>
+                Save my current location
+              </Button>
+            )
+          }
+        />
       )}
     </main>
   );

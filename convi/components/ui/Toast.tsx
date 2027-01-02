@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/ui/Icon";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { cx } from "@/components/ui/styles";
 
@@ -40,28 +41,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[1200] flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="pointer-events-none fixed inset-x-0 bottom-[var(--nav-h)] z-[1200] flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:pl-[var(--spacing-sidebar)]"
       >
         {items.map((i) => (
           <div
             key={i.id}
             role={i.tone === "error" ? "alert" : "status"}
             className={cx(
-              "pointer-events-auto flex w-full max-w-md items-start gap-2 rounded-xl px-4 py-3 text-sm text-white shadow-lg",
-              i.tone === "success" && "bg-emerald-700",
-              i.tone === "error" && "bg-red-700",
-              i.tone === "info" && "bg-zinc-800"
+              "pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-xl bg-ink px-4 py-2 text-sm font-medium text-white",
+              i.tone === "error" && "bg-danger-strong"
             )}
           >
-            <span aria-hidden>{i.tone === "success" ? "✓" : i.tone === "error" ? "⚠" : "ℹ"}</span>
+            <Icon name={i.tone === "success" ? "check" : i.tone === "error" ? "alert" : "info"} size={18} className={i.tone === "success" ? "text-primary-tint" : ""} />
             <span className="min-w-0 flex-1 break-words">{i.text}</span>
             <button
               type="button"
               onClick={() => setItems((l) => l.filter((x) => x.id !== i.id))}
-              className="-my-2 -mr-2 inline-flex min-h-11 min-w-11 items-center justify-center"
+              className="-mr-3 inline-flex min-h-11 min-w-11 items-center justify-center opacity-80 hover:opacity-100"
               aria-label="Dismiss"
             >
-              ✕
+              <Icon name="x" size={18} />
             </button>
           </div>
         ))}

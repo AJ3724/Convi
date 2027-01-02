@@ -1,30 +1,47 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import type { AuditEntry } from "@/lib/auth/roles";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Badge, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
-import { cardClass, pageClass } from "@/components/ui/styles";
+import { Chip } from "@/components/ui/Controls";
+import { SearchField } from "@/components/ui/Field";
+import { pageClass } from "@/components/ui/styles";
 
-const LABEL: Record<string, { text: string; tone: "indigo" | "gray" | "green" | "red" | "amber" }> = {
-  "account.create": { text: "Created account", tone: "green" },
-  "account.edit": { text: "Edited account", tone: "gray" },
-  "account.promote": { text: "Promoted", tone: "indigo" },
-  "account.demote": { text: "Demoted", tone: "amber" },
-  "account.disable": { text: "Disabled", tone: "red" },
-  "account.enable": { text: "Enabled", tone: "green" },
-  "account.delete": { text: "Deleted account", tone: "red" },
-  "account.password_reset": { text: "Reset password", tone: "amber" },
-  "account.export": { text: "Exported data", tone: "gray" },
-  "account.import": { text: "Imported data", tone: "amber" },
-  "act_as.start": { text: "Opened account", tone: "red" },
-  "act_as.end": { text: "Closed account", tone: "gray" },
-  "self.password_change": { text: "Changed own password", tone: "gray" },
-  "self.export": { text: "Downloaded own data", tone: "gray" },
-  "cadaster.rename": { text: "Renamed cadaster", tone: "amber" },
-  "cadaster.delete": { text: "Deleted cadaster", tone: "red" },
+// Filters over the loaded entries (Load older fetches more)
+type Filter = "all" | "accounts" | "act_as" | "passwords" | "data" | "cadasters";
+const FILTERS: { id: Filter; label: string; match: (action: string) => boolean }[] = [
+  { id: "all", label: "All", match: () => true },
+  {
+    id: "accounts",
+    label: "Accounts",
+    match: (a) => ["account.create", "account.edit", "account.promote", "account.demote", "account.disable", "account.enable", "account.delete"].includes(a),
+  },
+  { id: "act_as", label: "Open as user", match: (a) => a.startsWith("act_as.") },
+  { id: "passwords", label: "Passwords", match: (a) => a.includes("password") },
+  { id: "data", label: "Data", match: (a) => a.endsWith(".export") || a.endsWith(".import") },
+  { id: "cadasters", label: "Cadasters", match: (a) => a.startsWith("cadaster.") },
+];
+
+const LABEL: Record<string, { text: string; tone: "primary" | "neutral" | "attn" | "danger" }> = {
+  "account.create": { text: "Created account", tone: "primary" },
+  "account.edit": { text: "Edited account", tone: "neutral" },
+  "account.promote": { text: "Promoted", tone: "primary" },
+  "account.demote": { text: "Demoted", tone: "attn" },
+  "account.disable": { text: "Disabled", tone: "danger" },
+  "account.enable": { text: "Enabled", tone: "primary" },
+  "account.delete": { text: "Deleted account", tone: "danger" },
+  "account.password_reset": { text: "Reset password", tone: "attn" },
+  "account.export": { text: "Exported data", tone: "neutral" },
+  "account.import": { text: "Imported data", tone: "attn" },
+  "act_as.start": { text: "Opened account", tone: "danger" },
+  "act_as.end": { text: "Closed account", tone: "neutral" },
+  "self.password_change": { text: "Changed own password", tone: "neutral" },
+  "self.export": { text: "Downloaded own data", tone: "neutral" },
+  "cadaster.rename": { text: "Renamed cadaster", tone: "attn" },
+  "cadaster.delete": { text: "Deleted cadaster", tone: "danger" },
 };
 
 function summary(e: AuditEntry) {
@@ -55,6 +72,8 @@ export default function AuditPage() {
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
 
   const load = useCallback(async (before?: number) => {
     setBusy(true);
@@ -73,27 +92,51 @@ export default function AuditPage() {
     load();
   }, [load]);
 
+  const shown = useMemo(() => {
+    const f = FILTERS.find((x) => x.id === filter)!;
+    const t = q.trim().toLowerCase();
+    return (entries ?? []).filter(
+      (e) =>
+        f.match(e.action) &&
+        (!t || [e.target_email, e.actor_email, LABEL[e.action]?.text ?? e.action].some((v) => v?.toLowerCase().includes(t)))
+    );
+  }, [entries, filter, q]);
+
   return (
     <main className={pageClass}>
       <PageHeader title="Audit log" back="/admin" />
       <ErrorText>{error}</ErrorText>
+      {entries !== null && entries.length > 0 && (
+        <div className="space-y-3">
+          <SearchField label="Search the audit log" placeholder="Search by email or action" value={q} onChange={setQ} />
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter">
+            {FILTERS.map((f) => (
+              <Chip key={f.id} on={filter === f.id} onClick={() => setFilter(f.id)}>
+                {f.label}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
       {entries === null ? (
-        !error && <ListSkeleton rows={6} className="h-16" />
+        !error && <ListSkeleton rows={6} />
       ) : entries.length === 0 ? (
-        <EmptyState icon="📜" title="No admin actions yet." />
+        <EmptyState icon="history" title="No admin actions yet" />
+      ) : shown.length === 0 ? (
+        <p className="px-1 text-sm text-muted">Nothing matches in the loaded entries.{more ? " Load older to search further back." : ""}</p>
       ) : (
-        <ul className="space-y-2">
-          {entries.map((e) => {
-            const l = LABEL[e.action] ?? { text: e.action, tone: "gray" as const };
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+          {shown.map((e) => {
+            const l = LABEL[e.action] ?? { text: e.action, tone: "neutral" as const };
             const s = summary(e);
             return (
-              <li key={e.id} className={`${cardClass} space-y-1 p-3`}>
+              <li key={e.id} className="space-y-1 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={l.tone}>{l.text}</Badge>
-                  <span className="break-all text-sm font-medium">{e.target_email ?? "—"}</span>
+                  <span className="min-w-0 break-all text-[15px] font-semibold text-ink">{e.target_email ?? "—"}</span>
                 </div>
-                {s && <p className="break-words text-sm">{s}</p>}
-                <p className="text-xs text-muted">
+                {s && <p className="break-words text-sm text-ink-2">{s}</p>}
+                <p className="text-[13px] text-muted">
                   {new Date(e.created_at).toLocaleString()} · by {e.actor_email ?? "deleted account"}
                 </p>
               </li>

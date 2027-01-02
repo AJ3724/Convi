@@ -14,15 +14,6 @@ export const SECTION_LABEL: Record<Section, string> = {
   contacts: "Contacts",
 };
 
-export const SECTION_ICON: Record<Section, string> = {
-  folders: "📁",
-  maps: "🗺",
-  emails: "✉️",
-  hot_locations: "🔥",
-  notes: "📒",
-  contacts: "👥",
-};
-
 // Where each section lives in the app (the viewing screens mirror these under /sharing/view/<owner>)
 export const SECTION_PATH: Record<Section, string> = {
   folders: "/folders",

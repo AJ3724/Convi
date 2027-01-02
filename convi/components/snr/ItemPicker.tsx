@@ -4,8 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { DISTRICTS } from "@/lib/areas";
 import { ListSkeleton } from "@/components/ui/Display";
-import { cx } from "@/components/ui/styles";
-import { KIND_ICON, type Kind } from "@/lib/snr/kinds";
+import { type Kind } from "@/lib/snr/kinds";
+import { Checkbox } from "@/components/ui/Controls";
+import { SearchField } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
+import { KIND_ICON_NAME } from "@/components/ui/sectionIcons";
 import { MAX_SEND, sendKey, type SendItem } from "@/components/snr/SendSheet";
 
 // Browse and tick what to send: my folders (also the single-locations list and district
@@ -153,24 +156,17 @@ export default function ItemPicker({
     else if (picked.length < MAX_SEND) onChange([...picked, i]);
   }
 
-  if (!sections) return <ListSkeleton rows={4} className="h-11" />;
+  if (!sections) return <ListSkeleton rows={4} />;
   return (
     <div className="space-y-3">
-      <input
-        type="search"
-        className="w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-base dark:border-gray-600 dark:bg-zinc-900"
-        placeholder="Search my folders, books, maps…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        aria-label="Search what to send"
-      />
-      {error && <p className="text-sm text-red-600 dark:text-red-400">Some lists could not be loaded: {error}</p>}
+      <SearchField label="Search what to send" placeholder="Search my folders, books, maps" value={q} onChange={setQ} />
+      {error && <p className="text-sm text-danger">Some lists could not be loaded: {error}</p>}
       {shown.length === 0 && <p className="text-sm text-muted">{term ? "Nothing matches." : "You have nothing to send yet."}</p>}
       {shown.map((s) => {
         const isOpen = !!term || open.has(s.id);
         const ticked = s.items.filter((i) => keys.has(sendKey(i))).length;
         return (
-          <section key={s.id} className="rounded-xl border border-gray-200 dark:border-gray-700">
+          <section key={s.id} className="overflow-hidden rounded-2xl border border-line bg-surface">
             <button
               type="button"
               aria-expanded={isOpen}
@@ -182,37 +178,33 @@ export default function ItemPicker({
                   return x;
                 })
               }
-              className="flex min-h-11 w-full items-center gap-2 px-3 text-left font-medium"
+              className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-[15px] font-semibold text-ink hover:bg-ground"
             >
               <span className="min-w-0 flex-1">
                 {s.label} <span className="text-sm font-normal text-muted">({s.items.length})</span>
-                {ticked > 0 && <span className="ml-1 text-sm text-indigo-700 dark:text-indigo-300">· {ticked} ticked</span>}
+                {ticked > 0 && <span className="ml-1 text-sm font-normal text-primary-ink">· {ticked} ticked</span>}
               </span>
-              <span aria-hidden className={cx("text-muted transition-transform", isOpen && "rotate-90")}>
-                ›
-              </span>
+              <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={18} className="text-faint" />
             </button>
             {isOpen && (
-              <ul className="max-h-72 space-y-0.5 overflow-y-auto px-1 pb-2">
+              <ul role="list" className="max-h-72 divide-y divide-divider overflow-y-auto border-t border-divider">
                 {s.items.map((i) => {
                   const on = keys.has(sendKey(i));
                   return (
-                    <li key={sendKey(i)}>
-                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-gray-50 dark:hover:bg-zinc-800">
-                        <input
-                          type="checkbox"
-                          className="h-5 w-5 shrink-0 accent-indigo-600"
-                          checked={on}
-                          disabled={!on && picked.length >= MAX_SEND}
-                          onChange={() => toggle(i)}
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate">
-                            {KIND_ICON[i.kind]} {i.title}
+                    <li key={sendKey(i)} className="px-4">
+                      <Checkbox
+                        className="flex w-full"
+                        checked={on}
+                        disabled={!on && picked.length >= MAX_SEND}
+                        onChange={() => toggle(i)}
+                        label={
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Icon name={KIND_ICON_NAME[i.kind]} size={18} className="text-muted" />
+                            <span className="truncate">{i.title}</span>
                           </span>
-                          {i.meta && <span className="block truncate text-xs text-muted">{i.meta}</span>}
-                        </span>
-                      </label>
+                        }
+                        sub={i.meta}
+                      />
                     </li>
                   );
                 })}
@@ -221,7 +213,7 @@ export default function ItemPicker({
           </section>
         );
       })}
-      <p className="text-xs text-muted">
+      <p className="text-[13px] text-muted">
         {picked.length} of up to {MAX_SEND} ticked. A folder or a book is sent with everything in it.
       </p>
     </div>

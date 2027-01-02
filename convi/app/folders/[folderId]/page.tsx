@@ -32,7 +32,7 @@ export default function FolderPage() {
       <main className={pageClass}>
         <PageHeader title="Folder not found" back="/folders/regular" />
         <EmptyState
-          icon="📁"
+          icon="folder"
           title="This folder doesn't exist or was deleted."
           action={<ButtonLink href="/folders/regular">Back to folders</ButtonLink>}
         />
@@ -40,5 +40,5 @@ export default function FolderPage() {
     );
   }
 
-  return <PlaceCollection folderId={folderId} title={q.data?.name ?? ""} icon="📁" backHref="/folders/regular" />;
+  return <PlaceCollection folderId={folderId} title={q.data?.name ?? ""} backHref="/folders/regular" />;
 }

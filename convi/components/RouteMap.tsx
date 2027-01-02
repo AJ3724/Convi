@@ -25,7 +25,7 @@ type Props = {
 const HIT = 44; // touch target around the 28px pin
 
 const actionCss =
-  "display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:8px;font:500 14px system-ui,sans-serif;text-decoration:none;cursor:pointer;";
+  "display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:10px;font:600 14px var(--font-sans);text-decoration:none;cursor:pointer;";
 
 // Built from DOM nodes so user text is never parsed as HTML
 function popupContent(p: MapPoint, onDetails: () => void) {
@@ -34,13 +34,13 @@ function popupContent(p: MapPoint, onDetails: () => void) {
 
   const title = document.createElement("strong");
   title.textContent = p.label || "Stop";
-  title.style.cssText = "font:600 15px system-ui,sans-serif;overflow-wrap:anywhere";
+  title.style.cssText = "font:600 15px var(--font-sans);color:var(--color-ink);overflow-wrap:anywhere";
   box.appendChild(title);
 
   if (p.note) {
     const note = document.createElement("span");
     note.textContent = p.note;
-    note.style.cssText = "font:13px system-ui,sans-serif;color:#6b7280";
+    note.style.cssText = "font:13px var(--font-sans);color:var(--color-muted)";
     box.appendChild(note);
   }
 
@@ -48,15 +48,15 @@ function popupContent(p: MapPoint, onDetails: () => void) {
   link.href = p.href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.textContent = "🧭 Open in Google Maps";
-  link.style.cssText = `${actionCss}background:#4f46e5;color:#fff`;
+  link.textContent = "Open in Google Maps";
+  link.style.cssText = `${actionCss}background:var(--color-primary);color:var(--color-white)`;
   box.appendChild(link);
 
   if (p.details) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "ⓘ Details";
-    btn.style.cssText = `${actionCss}border:1px solid #9ca3af;background:#fff;color:#111827`;
+    btn.textContent = "Details";
+    btn.style.cssText = `${actionCss}border:1px solid var(--color-field);background:var(--color-surface);color:var(--color-ink)`;
     btn.addEventListener("click", onDetails);
     box.appendChild(btn);
   }
@@ -104,7 +104,7 @@ export default function RouteMap({ points, path, onDetails }: Props) {
 
     if (latlngs.length >= 2) {
       L.polyline(line ?? latlngs, {
-        color: "#4f46e5",
+        className: "convi-route", // colour from the design tokens (app/globals.css)
         weight: 5,
         opacity: 0.85,
         dashArray: line ? undefined : "8 8",
@@ -117,7 +117,7 @@ export default function RouteMap({ points, path, onDetails }: Props) {
       hit.style.cssText = `display:flex;align-items:center;justify-content:center;width:${HIT}px;height:${HIT}px`;
       const pin = document.createElement("div");
       pin.textContent = p.text;
-      pin.style.cssText = `display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${p.color};color:#fff;font:600 13px system-ui,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)`;
+      pin.style.cssText = `display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:${p.color};color:var(--color-white);font:600 13px var(--font-sans);border:2px solid var(--color-white);box-shadow:0 1px 3px rgb(17 28 39 / .35)`;
       hit.appendChild(pin);
 
       const marker = L.marker([p.lat, p.lng], {
@@ -161,7 +161,7 @@ export default function RouteMap({ points, path, onDetails }: Props) {
   return (
     <div
       ref={el}
-      className="isolate h-80 w-full overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700 sm:h-96"
+      className="isolate h-80 w-full overflow-hidden rounded-2xl border border-line sm:h-96"
     />
   );
 }
