@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "@/components/AppLink";
 import { useReadOnly } from "@/lib/viewing";
 import { createClient } from "@/lib/supabase/client";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import { useOwnerId } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
+import LinksList from "@/components/notes/LinksList";
 import { LinkMarker, SendManyButton } from "@/components/snr/SnrItemBar";
 import { useItemStates } from "@/lib/snr/client";
 import { Button } from "@/components/ui/Button";
@@ -14,9 +15,10 @@ import { TextField } from "@/components/ui/Field";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, pageClass } from "@/components/ui/styles";
+import { cardClass, cx, pageClass } from "@/components/ui/styles";
 
 type Book = { id: string; title: string; color: string };
+type NotesSection = "books" | "links";
 
 export default function NotesPage() {
   const supabase = useMemo(() => createClient(), []);
@@ -29,6 +31,20 @@ export default function NotesPage() {
   const snrStates = useItemStates("book");
   // only the shown owner's rows (mine, or the person I'm viewing)
   const owner = useOwnerId();
+  const [section, setSection] = useState<NotesSection>("books");
+
+  // ?section=links opens Links (kept in the address, so Back returns to the same section)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (new URLSearchParams(window.location.search).get("section") === "links") setSection("links");
+  }, []);
+  function choose(s: NotesSection) {
+    setSection(s);
+    const u = new URL(window.location.href);
+    if (s === "links") u.searchParams.set("section", "links");
+    else u.searchParams.delete("section");
+    window.history.replaceState(window.history.state, "", u);
+  }
 
   const books = useCachedQuery<Book[]>(owner ? "notes:books" : null, async () => {
     const { data, error } = await supabase
@@ -75,6 +91,35 @@ export default function NotesPage() {
     <main className={pageClass}>
       <PageHeader title="Notes" back="/dashboard" />
 
+      <div role="tablist" aria-label="Notes" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800">
+        {(
+          [
+            ["books", "📖 Books"],
+            ["links", "🔗 Links"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            id={`notes-tab-${id}`}
+            aria-selected={section === id}
+            aria-controls={`notes-panel-${id}`}
+            onClick={() => choose(id)}
+            className={cx("min-h-11 rounded-lg px-2 font-medium", section === id ? "bg-white shadow dark:bg-zinc-950" : "text-muted")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {section === "links" && (
+        <section id="notes-panel-links" role="tabpanel" aria-labelledby="notes-tab-links">
+          <LinksList />
+        </section>
+      )}
+
+      {section === "books" && (
+      <section id="notes-panel-books" role="tabpanel" aria-labelledby="notes-tab-books" className="space-y-4">
       {!readOnly && (
       <form onSubmit={addBook} className="flex items-end gap-2">
         <TextField
@@ -137,6 +182,8 @@ export default function NotesPage() {
           ))}
         </ul>
         </>
+      )}
+      </section>
       )}
     </main>
   );
