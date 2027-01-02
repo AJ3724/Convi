@@ -227,7 +227,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="break-words">{s.cadaster}</span>
                     {s.custom && (
-                      <span className="shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-semibold text-primary-ink">
+                      <span className="shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-xs font-semibold text-primary-ink">
                         added
                       </span>
                     )}

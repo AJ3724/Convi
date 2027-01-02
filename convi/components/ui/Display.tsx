@@ -34,7 +34,7 @@ export const RoleBadge = ({ role }: { role: Role }) => (
 export function CountBadge({ n, label }: { n: number; label?: string }) {
   if (n <= 0) return null;
   return (
-    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attn px-1.5 text-[11px] font-bold leading-none text-white">
+    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-attn px-1.5 text-xs font-bold leading-none text-white">
       {n > 99 ? "99+" : n}
       {label && <span className="sr-only"> {label}</span>}
     </span>

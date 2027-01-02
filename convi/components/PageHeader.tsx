@@ -30,7 +30,7 @@ export default function PageHeader({ title, back, backLabel = "Back", actions, s
   }, [viewing, me.status, me.acting, me.id, title, pathname]);
 
   return (
-    <header className="sticky top-[var(--banner-h,0px)] z-30 -mx-4 bg-ground/95 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:pt-4">
+    <header className="sticky top-[var(--banner-h,0px)] z-30 -mx-4 bg-ground/95 px-4 pt-[max(0.5rem,calc(env(safe-area-inset-top)-var(--banner-h,0px)))] pb-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:pt-4">
       <div className="flex min-h-12 items-center gap-1.5">
         {back && (
           <AppLink

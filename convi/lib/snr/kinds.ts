@@ -19,17 +19,6 @@ export const KIND_LABEL: Record<Kind, string> = {
   saved_map: "Saved map",
 };
 
-export const KIND_ICON: Record<Kind, string> = {
-  folder: "📁",
-  book: "📘",
-  email_person: "✉️",
-  contact: "👤",
-  place: "📍",
-  hot_location: "🔥",
-  page: "📝",
-  saved_map: "🗺️",
-};
-
 // Contacts are other people's data: say so before sending or accepting one
 export const THIRD_PARTY_WARNING =
   "This contains other people's phone numbers or email addresses. Only send it if they'd be fine with it.";
