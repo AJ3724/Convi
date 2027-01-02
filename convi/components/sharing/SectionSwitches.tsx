@@ -18,7 +18,7 @@ export function SectionSwitches({
   label: string;
 }) {
   return (
-    <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 dark:divide-gray-800 dark:border-gray-800" aria-label={label}>
+    <ul className="divide-y divide-divider rounded-xl border border-divider" aria-label={label}>
       {SECTIONS.map((s) => {
         const on = value.includes(s);
         return (
@@ -53,12 +53,12 @@ export function Switch({ on }: { on: boolean }) {
       aria-hidden
       className={cx(
         "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
-        on ? "bg-teal-600" : "bg-gray-300 dark:bg-zinc-700"
+        on ? "bg-primary" : "bg-line "
       )}
     >
       <span
         className={cx(
-          "inline-block h-5 w-5 rounded-full bg-white shadow transition-transform",
+          "inline-block h-5 w-5 rounded-full bg-surface  transition-transform",
           on ? "translate-x-6" : "translate-x-1"
         )}
       />
@@ -94,8 +94,8 @@ export function SectionChips({
             className={cx(
               "inline-flex min-h-11 items-center gap-1 rounded-full border px-3 text-sm disabled:opacity-50",
               on
-                ? "border-teal-600 bg-teal-50 text-teal-900 dark:bg-teal-950 dark:text-teal-100"
-                : "border-gray-300 text-muted dark:border-gray-700"
+                ? "border-primary bg-primary-tint text-primary-ink  "
+                : "border-line text-muted "
             )}
           >
             <span aria-hidden>{on ? "✓" : SECTION_ICON[s]}</span>

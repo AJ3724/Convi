@@ -74,8 +74,8 @@ export default function PlaceCard({
       id={`place-${p.id}`}
       className={`scroll-mt-4 overflow-hidden rounded-2xl border transition-shadow duration-700 ${
         highlight
-          ? "border-indigo-500 ring-4 ring-indigo-400/60"
-          : "border-gray-300 dark:border-gray-700"
+          ? "border-primary ring-4 ring-primary/60"
+          : "border-line "
       }`}
     >
       <button
@@ -117,7 +117,7 @@ export default function PlaceCard({
       </button>
 
       {open && (
-        <div className="space-y-3 border-t border-gray-300 p-4 dark:border-gray-700">
+        <div className="space-y-3 border-t border-line p-4">
           {editing ? (
             <PlaceForm
               key={p.id}

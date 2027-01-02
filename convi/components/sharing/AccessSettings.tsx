@@ -107,7 +107,7 @@ export default function AccessSettings({
       )}
 
       {o.groups.length === 0 && o.connections.length === 0 && (
-        <EmptyState icon="🔒" title="Nobody to share with yet.">
+        <EmptyState icon="lock" title="Nobody to share with yet.">
           Invite a person, or create a group in the Groups tab, then come back here to choose what they may see.
         </EmptyState>
       )}
@@ -192,10 +192,10 @@ function Requests({ list, onChanged }: { list: RequestIn[]; onChanged: () => voi
   return (
     <section className="space-y-2" aria-labelledby="requests-in">
       <h2 id="requests-in" className="font-semibold">
-        Access requests <Badge tone="amber">{list.length}</Badge>
+        Access requests <Badge tone="attn">{list.length}</Badge>
       </h2>
       {list.map((r) => (
-        <div key={r.id} className={cx(cardClass, "space-y-2 border-amber-400 p-3")}>
+        <div key={r.id} className={cx(cardClass, "space-y-2 border-attn p-3")}>
           <p>
             <strong>{r.requester_name}</strong> asks to see your{" "}
             <strong>
@@ -312,7 +312,7 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
         <p className="text-sm text-muted">Nobody else is in this group yet. Invite people from the Groups tab.</p>
       ) : (
         <>
-          <div role="radiogroup" aria-label="Who sees what" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800">
+          <div role="radiogroup" aria-label="Who sees what" className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
             {(["same", "per_member"] as const).map((m) => (
               <button
                 key={m}
@@ -322,7 +322,7 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
                 onClick={() => (s.mode === m ? undefined : m === "same" ? toSame() : toPerMember())}
                 className={cx(
                   "min-h-11 rounded-lg px-2 text-sm font-medium",
-                  s.mode === m ? "bg-white shadow dark:bg-zinc-950" : "text-muted"
+                  s.mode === m ? "bg-surface  " : "text-muted"
                 )}
               >
                 {m === "same" ? "Same for everyone" : "Different per member"}
@@ -343,7 +343,7 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
                 {late.length > 0 ? `. Not: ${names(late)} (joined later)` : ""}.
               </p>
               {late.map((m) => (
-                <div key={m.id} className="flex items-center gap-2 rounded-xl bg-gray-100 p-2 text-sm dark:bg-zinc-900">
+                <div key={m.id} className="flex items-center gap-2 rounded-xl bg-ground p-2 text-sm">
                   <span className="min-w-0 flex-1">
                     <strong>{m.name}</strong> joined later and sees nothing of yours.
                   </span>
@@ -376,7 +376,7 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
               <p className="text-xs text-muted">Tap a person to choose what they can see. New members start with everything off.</p>
               <ul className="space-y-2">
                 {g.members.map((m) => (
-                  <li key={m.id} className="rounded-xl border border-gray-200 dark:border-gray-800">
+                  <li key={m.id} className="rounded-xl border border-divider">
                     <button
                       type="button"
                       aria-expanded={open === m.id}
@@ -392,7 +392,7 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
                       </span>
                     </button>
                     {open === m.id && (
-                      <div className="border-t border-gray-200 p-3 dark:border-gray-800">
+                      <div className="border-t border-divider p-3">
                         <SectionChips
                           who={m.name}
                           value={m.i_show}
@@ -456,8 +456,8 @@ function ConnectionCard({ c, act, busy }: { c: ConnectionOverview; act: Act; bus
     <section className={cx(cardClass, "space-y-3 p-3")} aria-label={`Access with ${c.name}`}>
       <div className="flex items-center gap-2">
         <h3 className="min-w-0 flex-1 truncate font-semibold">👤 {c.name}</h3>
-        <Badge tone="gray">Direct</Badge>
-        {!c.active && <Badge tone="red">Disabled</Badge>}
+        <Badge tone="neutral">Direct</Badge>
+        {!c.active && <Badge tone="danger">Disabled</Badge>}
       </div>
       <div className="space-y-2">
         <h4 className="text-sm font-semibold">What {c.name} can see of mine</h4>

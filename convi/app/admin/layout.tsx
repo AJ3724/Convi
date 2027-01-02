@@ -15,7 +15,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     return (
       <main className={pageClass}>
         <PageHeader title="Not allowed" back="/dashboard" />
-        <div className="space-y-3 rounded-2xl border border-gray-300 p-6 text-center dark:border-gray-700">
+        <div className="space-y-3 rounded-2xl border border-line p-6 text-center">
           <p className="text-4xl" aria-hidden>
             🔒
           </p>

@@ -65,7 +65,7 @@ export default function ChangePasswordPage() {
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
           {forced && (
-            <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <p role="status" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
               You signed in with a password set by the administrator. Choose your own password, or keep the one you
               were given.
             </p>

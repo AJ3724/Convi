@@ -138,7 +138,7 @@ export default function LinksList() {
         <ListSkeleton rows={3} className="h-16" />
       ) : list.length === 0 ? (
         !q.error && (
-          <EmptyState icon="🔗" title="No links yet">
+          <EmptyState icon="link" title="No links yet">
             {readOnly ? null : "Add a title and a link above, then tap Save link."}
           </EmptyState>
         )

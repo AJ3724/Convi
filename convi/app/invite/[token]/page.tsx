@@ -61,12 +61,12 @@ export default function InvitePage() {
       <PageHeader title="Invitation" back="/dashboard" />
 
       {me.acting ? (
-        <EmptyState icon="🔒" title={`Exit "Open as user" first.`}>
+        <EmptyState icon="lock" title={`Exit "Open as user" first.`}>
           Invitations can only be answered by the account owner themselves.
         </EmptyState>
       ) : done === "accepted" ? (
         <EmptyState
-          icon="✅"
+          icon="check"
           title={preview?.type === "group" ? `You joined "${preview.group_name}".` : "Accepted."}
           action={
             <Button variant="primary" onClick={() => hardNavigate("/sharing")}>
@@ -78,9 +78,9 @@ export default function InvitePage() {
           turn it on in Sharing → My access settings.
         </EmptyState>
       ) : done === "declined" ? (
-        <EmptyState icon="👋" title="Invitation declined." action={<ButtonLink href="/dashboard">Home</ButtonLink>} />
+        <EmptyState icon="user" title="Invitation declined." action={<ButtonLink href="/dashboard">Home</ButtonLink>} />
       ) : error ? (
-        <EmptyState icon="🔗" title={error} action={<ButtonLink href="/dashboard">Home</ButtonLink>}>
+        <EmptyState icon="link" title={error} action={<ButtonLink href="/dashboard">Home</ButtonLink>}>
           Ask the person who invited you for a new link. Links expire, can be used a limited number of times, and some
           only work for one specific account.
         </EmptyState>
@@ -108,7 +108,7 @@ export default function InvitePage() {
                 <li>You can leave at any time; access then ends both ways.</li>
               </ul>
               {preview.group_access.length > 0 && (
-                <div className="rounded-xl bg-gray-100 p-3 dark:bg-zinc-800">
+                <div className="rounded-xl bg-ground p-3">
                   <p className="font-medium">When you join you&apos;ll be able to open:</p>
                   <ul className="mt-1 space-y-1">
                     {preview.group_access.map((g, i) => (
@@ -124,11 +124,11 @@ export default function InvitePage() {
             <div className="space-y-2">
               <p className="text-sm">You&apos;ll be able to open these screens of theirs, read-only:</p>
               {preview.sections.length === 0 ? (
-                <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-800">Nothing yet. They can turn sections on later.</p>
+                <p className="rounded-xl bg-ground p-3 text-sm">Nothing yet. They can turn sections on later.</p>
               ) : (
                 <ul className="grid grid-cols-2 gap-2">
                   {sortSections(preview.sections).map((s) => (
-                    <li key={s} className="rounded-xl bg-gray-100 p-3 font-medium dark:bg-zinc-800">
+                    <li key={s} className="rounded-xl bg-ground p-3 font-medium">
                       {SECTION_ICON[s]} {SECTION_LABEL[s]}
                     </li>
                   ))}

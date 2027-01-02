@@ -39,13 +39,13 @@ export default function PasswordField({ label, value, onChange, autoComplete, er
           onClick={() => setShow(!show)}
           aria-pressed={show}
           aria-label={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
-          className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm dark:border-gray-600"
+          className="inline-flex min-h-11 min-w-16 shrink-0 items-center justify-center rounded-lg border border-field px-2 text-sm"
         >
           {show ? "Hide" : "Show"}
         </button>
       </div>
       {error ? (
-        <p id={`${id}-msg`} role="alert" className="text-sm text-red-600 dark:text-red-400">
+        <p id={`${id}-msg`} role="alert" className="text-sm text-danger">
           {error}
         </p>
       ) : hint ? (

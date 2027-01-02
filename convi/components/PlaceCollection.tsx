@@ -235,7 +235,7 @@ export default function PlaceCollection({ folderId, title, icon, backHref }: Pro
       </ul>
       {!pq.loading && shown.length === 0 && !pq.error && (
         <EmptyState
-          icon={folderId ? "📁" : "📍"}
+          icon={folderId ? "folder" : "pin"}
           title={places.length === 0 ? "No places yet" : "No places match your search."}
           action={
             places.length === 0 && !showForm && canWrite ? (

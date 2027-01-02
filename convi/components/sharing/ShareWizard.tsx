@@ -128,7 +128,7 @@ export default function ShareWizard({
           <button
             type="button"
             onClick={() => setStep("live")}
-            className={cx(cardClass, "min-h-11 space-y-1 border-teal-500 p-3 text-left hover:bg-teal-50 dark:hover:bg-teal-950/40")}
+            className={cx(cardClass, "min-h-11 space-y-1 border-primary p-3 text-left hover:bg-primary-tint ")}
           >
             <span className="block font-semibold">👁️ Let them view my screens (live)</span>
             <span className="block text-sm text-muted">
@@ -138,7 +138,7 @@ export default function ShareWizard({
           <button
             type="button"
             onClick={() => setStep("copy")}
-            className={cx(cardClass, "min-h-11 space-y-1 border-indigo-500 p-3 text-left hover:bg-indigo-50 dark:hover:bg-indigo-950/40")}
+            className={cx(cardClass, "min-h-11 space-y-1 border-primary p-3 text-left hover:bg-primary-tint ")}
           >
             <span className="block font-semibold">📨 Send a copy they can edit and send back</span>
             <span className="block text-sm text-muted">

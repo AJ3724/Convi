@@ -55,10 +55,10 @@ export function PersonPicker({
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">{legend}</legend>
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
       {!people && !error && <ListSkeleton rows={2} className="h-11" />}
       {people && people.length === 0 && (
-        <EmptyState icon="🤝" title="No one to share with yet.">
+        <EmptyState icon="sharing" title="No one to share with yet.">
           You can share with people you&apos;re connected with or share a group with. Use “Invite a person” first.
         </EmptyState>
       )}
@@ -70,13 +70,13 @@ export function PersonPicker({
                 className={cx(
                   cardClass,
                   "flex min-h-11 cursor-pointer items-center gap-3 px-3",
-                  value === p.user_id && "border-indigo-600 dark:border-indigo-500"
+                  value === p.user_id && "border-primary "
                 )}
               >
                 <input
                   type="radio"
                   name="snr-to"
-                  className="h-5 w-5 accent-indigo-600"
+                  className="h-5 w-5 accent-primary"
                   checked={value === p.user_id}
                   onChange={() => onChange(p.user_id)}
                 />
@@ -116,7 +116,7 @@ export function useSendCopies() {
 export function ThirdPartyNote({ items }: { items: SendItem[] }) {
   if (!items.some((i) => isThirdParty(i.kind))) return null;
   return (
-    <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">⚠️ {THIRD_PARTY_WARNING}</p>
+    <p className="rounded-lg bg-attn-tint p-2 text-sm text-attn-strong">⚠️ {THIRD_PARTY_WARNING}</p>
   );
 }
 
@@ -190,7 +190,7 @@ export default function SendSheet({
           <legend className="text-sm font-medium">What to send (up to {MAX_SEND})</legend>
           {choices.length > 8 && (
             <input
-              className="w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-base dark:border-gray-600 dark:bg-zinc-900"
+              className="w-full min-h-11 rounded-lg border border-line bg-surface px-3 text-base"
               placeholder="Filter…"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -200,10 +200,10 @@ export default function SendSheet({
           <ul className="max-h-60 space-y-1 overflow-y-auto">
             {shownChoices.map((c) => (
               <li key={sendKey(c)}>
-                <label className="flex min-h-11 items-center gap-3 rounded-lg px-2 hover:bg-gray-50 dark:hover:bg-zinc-800">
+                <label className="flex min-h-11 items-center gap-3 rounded-lg px-2 hover:bg-ground">
                   <input
                     type="checkbox"
-                    className="h-5 w-5 accent-indigo-600"
+                    className="h-5 w-5 accent-primary"
                     checked={picked.has(sendKey(c))}
                     disabled={!picked.has(sendKey(c)) && picked.size >= MAX_SEND}
                     onChange={() =>

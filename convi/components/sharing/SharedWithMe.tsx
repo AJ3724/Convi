@@ -13,10 +13,10 @@ import { sharedOwners, type Overview, type RequestOut, type SharedOwner } from "
 import { SECTIONS, SECTION_ICON, SECTION_LABEL, SECTION_PATH, VIEW_PREFIX, type Section } from "@/lib/sharing/kinds";
 
 const STATUS = {
-  pending: { tone: "amber", label: "Waiting" },
-  approved: { tone: "green", label: "Approved" },
-  declined: { tone: "gray", label: "Declined" },
-  cancelled: { tone: "gray", label: "Cancelled" },
+  pending: { tone: "attn", label: "Waiting" },
+  approved: { tone: "primary", label: "Approved" },
+  declined: { tone: "neutral", label: "Declined" },
+  cancelled: { tone: "neutral", label: "Cancelled" },
 } as const;
 
 // "Shared with me": one card per person, a big button per section they let me open,
@@ -29,7 +29,7 @@ export default function SharedWithMe({ overview: o, onChanged }: { overview: Ove
 
   if (owners.length === 0) {
     return (
-      <EmptyState icon="📭" title="Nobody to look at yet.">
+      <EmptyState icon="inbox" title="Nobody to look at yet.">
         When someone you&apos;re connected with, or someone in one of your groups, turns on a section for you, their screens
         show up here. Their data is never mixed into your own lists.
       </EmptyState>
@@ -50,7 +50,7 @@ export default function SharedWithMe({ overview: o, onChanged }: { overview: Ove
                 <Link
                   key={s}
                   href={`${VIEW_PREFIX}/${p.id}${SECTION_PATH[s]}`}
-                  className="flex min-h-16 items-center justify-center gap-2 rounded-xl border-2 border-teal-600 px-2 text-center font-medium hover:bg-teal-50 dark:hover:bg-teal-950"
+                  className="flex min-h-16 items-center justify-center gap-2 rounded-xl border-2 border-primary px-2 text-center font-medium hover:bg-primary-tint"
                 >
                   <span aria-hidden className="text-2xl">
                     {SECTION_ICON[s]}
@@ -122,7 +122,7 @@ function OutRow({ r, onChanged }: { r: RequestOut; onChanged: () => void }) {
     onChanged();
   }
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+    <div className="flex items-center gap-2 rounded-xl bg-attn-tint p-2 text-sm text-attn-strong">
       <span className="min-w-0 flex-1">
         You asked for {SECTION_ICON[r.section]} {SECTION_LABEL[r.section]}
         {r.group_name ? ` (${r.group_name})` : ""}. Waiting for an answer.
@@ -203,7 +203,7 @@ function RequestSheet({
               onClick={() => setSection(s)}
               className={cx(
                 "flex min-h-12 items-center gap-2 rounded-xl border-2 px-3 text-left",
-                section === s ? "border-teal-600 bg-teal-50 dark:bg-teal-950" : "border-gray-300 dark:border-gray-700"
+                section === s ? "border-primary bg-primary-tint " : "border-line "
               )}
             >
               <span aria-hidden>{SECTION_ICON[s]}</span>

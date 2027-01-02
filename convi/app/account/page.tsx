@@ -80,7 +80,7 @@ export default function AccountPage() {
               <h2 id="access-h" className="text-lg font-semibold">
                 Administrator access
               </h2>
-              <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-900">
+              <p className="rounded-xl bg-ground p-3 text-sm">
                 The administrator of this app can open your account to view and edit your data, for example to
                 help you or fix a problem. Every time this happens it is recorded and listed here.
               </p>
@@ -88,14 +88,14 @@ export default function AccountPage() {
               {history === null ? (
                 <ListSkeleton rows={2} className="h-12" />
               ) : history.length === 0 ? (
-                <EmptyState icon="🔒" title="Your account has never been opened by the administrator." />
+                <EmptyState icon="lock" title="Your account has never been opened by the administrator." />
               ) : (
                 <ul className="space-y-2">
                   {history.map((a) => (
                     <li key={a.id} className={`${cardClass} p-3 text-sm`}>
                       Opened {fmt(a.started_at)} · {duration(a)}
                       {!a.ended_at && new Date(a.expires_at) > new Date() && (
-                        <span className="ml-2 font-medium text-red-600 dark:text-red-400">open now</span>
+                        <span className="ml-2 font-medium text-danger">open now</span>
                       )}
                     </li>
                   ))}

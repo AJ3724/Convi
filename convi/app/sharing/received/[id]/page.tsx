@@ -94,7 +94,7 @@ export default function ReceivedPage() {
     return (
       <main className={pageClass}>
         <PageHeader title="Received" back="/sharing" />
-        <EmptyState icon="🔒" title="Not available in “Open as user”.">Only the account&apos;s owner can accept what they receive.</EmptyState>
+        <EmptyState icon="lock" title="Not available in “Open as user”.">Only the account&apos;s owner can accept what they receive.</EmptyState>
       </main>
     );
   }
@@ -104,11 +104,11 @@ export default function ReceivedPage() {
       <PageHeader title="📨 Received" back="/sharing?tab=received" />
       {!loaded && <ListSkeleton rows={2} className="h-24" />}
       {error && <ErrorText>{error}</ErrorText>}
-      {loaded && !error && !t && <EmptyState icon="🔍" title="This doesn't exist or isn't yours to see." />}
+      {loaded && !error && !t && <EmptyState icon="search" title="This doesn't exist or isn't yours to see." />}
 
       {t && (
         <>
-          <section className={cx(cardClass, "space-y-2 border-indigo-300 bg-indigo-50/60 p-3 dark:border-indigo-800 dark:bg-indigo-950/40")}>
+          <section className={cx(cardClass, "space-y-2 border-primary-tint bg-primary-tint/60 p-3  ")}>
             <p>
               {t.incoming ? (
                 <>
@@ -127,14 +127,14 @@ export default function ReceivedPage() {
               <Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Badge>
               {t.status === "pending" && <span>{daysLeft(t.expires_at)}</span>}
             </div>
-            {t.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-white p-2 text-sm dark:bg-zinc-900">“{t.message}”</p>}
+            {t.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-surface p-2 text-sm">“{t.message}”</p>}
           </section>
 
           {isThirdParty(t.kind) && (
-            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">⚠️ {THIRD_PARTY_WARNING}</p>
+            <p className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">⚠️ {THIRD_PARTY_WARNING}</p>
           )}
           {t.paused && t.status === "pending" && (
-            <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-800">This is paused: one of the two accounts isn&apos;t available right now.</p>
+            <p className="rounded-xl bg-ground p-3 text-sm">This is paused: one of the two accounts isn&apos;t available right now.</p>
           )}
 
           <section className={cx(cardClass, "p-3")} aria-label="Preview">
@@ -148,7 +148,7 @@ export default function ReceivedPage() {
                 so you can send each other your changes to review (“Send my changes”), or unlink them any time.
               </p>
               {isContainer(t.kind) && (
-                <p className="rounded-lg bg-gray-50 p-2 text-sm dark:bg-zinc-800">
+                <p className="rounded-lg bg-ground p-2 text-sm">
                   {t.kind === "folder" ? "📁" : "📘"} It becomes a new {t.kind === "folder" ? "folder" : "notes book"} “{title}” in
                   your {t.kind === "folder" ? "Folders" : "Notes"}
                   {t.kind === "folder"
@@ -179,7 +179,7 @@ export default function ReceivedPage() {
               )}
               {reminders > 0 && (
                 <label className="flex min-h-11 items-center gap-3">
-                  <input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={arm} onChange={(e) => setArm(e.target.checked)} />
+                  <input type="checkbox" className="h-5 w-5 accent-primary" checked={arm} onChange={(e) => setArm(e.target.checked)} />
                   <span>
                     Turn on the {reminders} reminder{reminders === 1 ? "" : "s"} for me (only future times; otherwise they stay off)
                   </span>

@@ -91,7 +91,7 @@ export default function NotesPage() {
     <main className={pageClass}>
       <PageHeader title="Notes" back="/dashboard" />
 
-      <div role="tablist" aria-label="Notes" className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800">
+      <div role="tablist" aria-label="Notes" className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
         {(
           [
             ["books", "📖 Books"],
@@ -105,7 +105,7 @@ export default function NotesPage() {
             aria-selected={section === id}
             aria-controls={`notes-panel-${id}`}
             onClick={() => choose(id)}
-            className={cx("min-h-11 rounded-lg px-2 font-medium", section === id ? "bg-white shadow dark:bg-zinc-950" : "text-muted")}
+            className={cx("min-h-11 rounded-lg px-2 font-medium", section === id ? "bg-surface  " : "text-muted")}
           >
             {label}
           </button>
@@ -134,7 +134,7 @@ export default function NotesPage() {
           type="color"
           value={color}
           onChange={(e) => setColor(e.target.value)}
-          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1 dark:border-gray-600"
+          className="h-11 w-12 shrink-0 rounded-lg border border-line bg-transparent p-1"
           aria-label="Book color"
         />
         <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!title.trim()}>
@@ -149,7 +149,7 @@ export default function NotesPage() {
         <ListSkeleton rows={4} className="h-16" />
       ) : list.length === 0 ? (
         !books.error && (
-          <EmptyState icon="📖" title="No books yet">
+          <EmptyState icon="notes" title="No books yet">
             {readOnly ? null : "Type a title above and tap + Add to create your first book."}
           </EmptyState>
         )

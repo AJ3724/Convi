@@ -87,7 +87,7 @@ export default function HistorySheet({
     <Sheet open onClose={onClose} title={`🕘 History of “${title}”`} description="Kept for 90 days, the last 20 versions.">
       {error && <ErrorText>{error}</ErrorText>}
       {!data && !error && <ListSkeleton rows={2} className="h-16" />}
-      {data && data.versions.length === 0 && <EmptyState icon="🕘" title="No earlier versions." />}
+      {data && data.versions.length === 0 && <EmptyState icon="history" title="No earlier versions." />}
       {data && (
         <ul className="space-y-2">
           {data.versions.map((v) => {

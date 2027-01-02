@@ -220,7 +220,7 @@ export default function ContactsPage() {
           <li
             key={c.id}
             id={`contact-${c.id}`}
-            className={`${cardClass} scroll-mt-4 space-y-3 p-4 ${highlight === c.id ? "ring-2 ring-indigo-500" : ""}`}
+            className={`${cardClass} scroll-mt-4 space-y-3 p-4 ${highlight === c.id ? "ring-2 ring-primary" : ""}`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -238,7 +238,7 @@ export default function ContactsPage() {
                 disabled={readOnly}
                 aria-label={`Favorite ${c.name}`}
                 aria-pressed={c.is_favorite}
-                className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-2xl leading-none text-amber-500"
+                className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-2xl leading-none text-attn"
               >
                 {c.is_favorite ? "★" : "☆"}
               </button>
@@ -266,7 +266,7 @@ export default function ContactsPage() {
       </ul>
       {!cq.loading && shown.length === 0 && !cq.error && (
         <EmptyState
-          icon="👤"
+          icon="contacts"
           title={contacts.length ? "No contact matches your search." : "No contacts yet"}
           action={!contacts.length && !showForm && !readOnly ? <Button variant="primary" onClick={() => setShowForm(true)}>+ Add a contact</Button> : undefined}
         />
@@ -284,14 +284,14 @@ export default function ContactsPage() {
                 <div key={p.id} className="space-y-2">
                   <p className="text-sm text-muted">{p.number_e164}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <a href={dialUrl(p.number_e164)} className={`${sheetBtn} bg-indigo-600`}>
+                    <a href={dialUrl(p.number_e164)} className={`${sheetBtn} bg-primary`}>
                       Dial
                     </a>
                     <a
                       href={whatsappUrl(p.number_e164)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`${sheetBtn} bg-green-600`}
+                      className={`${sheetBtn} bg-primary`}
                     >
                       WhatsApp
                     </a>
@@ -304,16 +304,16 @@ export default function ContactsPage() {
                 <div key={m.id} className="space-y-2">
                   <p className="break-all text-sm text-muted">{m.email}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <a href={gmailUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-red-600`}>
+                    <a href={gmailUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-danger`}>
                       Gmail
                     </a>
-                    <a href={outlookUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-blue-600`}>
+                    <a href={outlookUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-primary`}>
                       Outlook
                     </a>
-                    <a href={outlookWorkUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-blue-800`}>
+                    <a href={outlookWorkUrl(m.email)} target="_blank" rel="noopener noreferrer" className={`${sheetBtn} bg-primary-ink`}>
                       Outlook (work)
                     </a>
-                    <a href={mailtoUrl(m.email)} className={`${sheetBtn} bg-gray-600`}>
+                    <a href={mailtoUrl(m.email)} className={`${sheetBtn} bg-muted`}>
                       Default app
                     </a>
                   </div>

@@ -22,7 +22,7 @@ import StopInfoSheet, { type InfoStatus, type StopInfo } from "@/components/Stop
 const RouteMap = dynamic(() => import("@/components/RouteMap"), {
   ssr: false,
   loading: () => (
-    <div className="h-80 w-full animate-pulse rounded-2xl bg-gray-200 dark:bg-zinc-800 sm:h-96" />
+    <div className="h-80 w-full animate-pulse rounded-2xl bg-divider sm:h-96" />
   ),
 });
 
@@ -829,12 +829,12 @@ export default function MapBuilderPage() {
           {maps.map((m) => (
             <li
               key={m.id}
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="break-words font-medium">
                   {m.name}
-                  {m.id === mapId && <span className="text-xs text-indigo-600"> · open</span>}
+                  {m.id === mapId && <span className="text-xs text-primary"> · open</span>}
                 </p>
                 <p className="text-xs text-muted">
                   {m.stops?.length ?? 0} stops · {new Date(m.updated_at).toLocaleString()}
@@ -876,7 +876,7 @@ export default function MapBuilderPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">1. Pick locations</h2>
         {viewing && (
-          <p className="rounded-xl bg-teal-50 p-3 text-sm text-teal-900 dark:bg-teal-950 dark:text-teal-100">
+          <p className="rounded-xl bg-primary-tint p-3 text-sm text-primary-ink">
             You can draw a trip from {viewing.ownerName}&apos;s places and maps. It stays a temporary map on this
             device; if you save it, it is saved to <strong>your own</strong> account. {viewing.ownerName}&apos;s data
             is never changed.
@@ -950,7 +950,7 @@ export default function MapBuilderPage() {
           {shown.map((i) => (
             <li
               key={i.key}
-              className="flex items-start gap-2 rounded-xl border border-gray-300 p-3 dark:border-gray-700"
+              className="flex items-start gap-2 rounded-xl border border-line p-3"
             >
               <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
                 <input
@@ -1006,7 +1006,7 @@ export default function MapBuilderPage() {
 
         <form
           onSubmit={addCustom}
-          className="space-y-2 rounded-2xl border border-gray-300 p-3 dark:border-gray-700"
+          className="space-y-2 rounded-2xl border border-line p-3"
         >
           <p className="text-sm font-medium">Add a stop</p>
           <input
@@ -1026,7 +1026,7 @@ export default function MapBuilderPage() {
           />
           <button
             disabled={adding || !customInput.trim()}
-            className="min-h-11 w-full rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
+            className="min-h-11 w-full rounded-lg bg-primary font-medium text-white disabled:opacity-50"
           >
             {adding ? "Reading..." : "+ Add stop"}
           </button>
@@ -1040,7 +1040,7 @@ export default function MapBuilderPage() {
         ) : (
           <>
             {/* Save this map */}
-            <div className="space-y-2 rounded-2xl border border-gray-300 p-3 dark:border-gray-700">
+            <div className="space-y-2 rounded-2xl border border-line p-3">
               <input
                 className={input}
                 placeholder="Map name, e.g. Zgharta run"
@@ -1052,7 +1052,7 @@ export default function MapBuilderPage() {
                 <button
                   onClick={() => saveMap(false)}
                   disabled={saveState === "saving"}
-                  className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
+                  className="min-h-11 flex-1 rounded-lg bg-primary font-medium text-white disabled:opacity-50"
                 >
                   💾 {mapId ? "Save now" : readOnly ? "Save to my account" : "Save map"}
                 </button>
@@ -1064,7 +1064,7 @@ export default function MapBuilderPage() {
               </div>
               <p
                 className={`text-xs ${
-                  saveState === "error" ? "text-red-600 dark:text-red-400" : "text-muted"
+                  saveState === "error" ? "text-danger " : "text-muted"
                 }`}
               >
                 {saveLine}
@@ -1077,13 +1077,13 @@ export default function MapBuilderPage() {
                 <button
                   onClick={locate}
                   disabled={locating}
-                  className="flex min-h-14 w-full items-center justify-center rounded-xl bg-indigo-600 text-lg font-medium text-white disabled:opacity-60"
+                  className="flex min-h-14 w-full items-center justify-center rounded-xl bg-primary text-lg font-medium text-white disabled:opacity-60"
                 >
                   {locating ? "Getting your location..." : "🗺 Create map from my location"}
                 </button>
                 {geoError && (
                   <div className="space-y-2">
-                    <p className="text-sm text-red-600 dark:text-red-400">{geoError}</p>
+                    <p className="text-sm text-danger">{geoError}</p>
                     <button
                       className={btn}
                       onClick={() => {
@@ -1100,7 +1100,7 @@ export default function MapBuilderPage() {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-900">
+              <div className="space-y-2 rounded-xl bg-ground p-3 text-sm">
                 {mode === "origin" && origin ? (
                   <p>
                     📍 Starting from your location (±{Math.round(origin.acc)} m, updated{" "}
@@ -1116,7 +1116,7 @@ export default function MapBuilderPage() {
                     ? "🔄 Refresh my location"
                     : "📍 Start from my location"}
                 </button>
-                {geoError && <p className="text-red-600 dark:text-red-400">{geoError}</p>}
+                {geoError && <p className="text-danger">{geoError}</p>}
               </div>
             )}
 
@@ -1129,7 +1129,7 @@ export default function MapBuilderPage() {
                 return (
                   <li
                     key={s.id}
-                    className="flex items-center gap-2 rounded-xl border border-gray-300 p-2 dark:border-gray-700"
+                    className="flex items-center gap-2 rounded-xl border border-line p-2"
                   >
                     <button
                       type="button"
@@ -1174,7 +1174,7 @@ export default function MapBuilderPage() {
                       )}
                     </div>
                     <button
-                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-gray-400 text-sm"
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-field text-sm"
                       onClick={() => setSelectedId(s.id)}
                       aria-label={`Details for stop ${i + 1}`}
                     >
@@ -1210,7 +1210,7 @@ export default function MapBuilderPage() {
                           : `≈ ${formatKm(plan.km)} in a straight line`}
                       </p>
                       {!plan.path && (
-                        <p className="text-amber-600">
+                        <p className="text-attn">
                           Couldn&apos;t load road routes right now, so the order is based on
                           straight-line distance and dashed lines are shown. Try refreshing in a
                           moment.
@@ -1238,7 +1238,7 @@ export default function MapBuilderPage() {
                   )}
                 </div>
                 {orderedStops.length > gmapsLimit && (
-                  <p className="text-xs text-amber-600">
+                  <p className="text-xs text-attn">
                     Google Maps links support {gmapsLimit} stops
                     {mode === "origin" ? " from your location" : ""}, so only the first{" "}
                     {gmapsLimit} are included there. The map above shows all of them.

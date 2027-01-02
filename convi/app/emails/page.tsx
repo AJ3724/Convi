@@ -341,7 +341,7 @@ export default function EmailsPage() {
                 {rows.length > 1 && (
                   <button
                     type="button"
-                    className={`${btn} shrink-0 px-3 text-red-600 dark:text-red-400`}
+                    className={`${btn} shrink-0 px-3 text-danger `}
                     onClick={() => setRows((list) => list.filter((_, idx) => idx !== i))}
                     aria-label="Remove this email row"
                   >
@@ -379,8 +379,8 @@ export default function EmailsPage() {
             <li
               key={p.id}
               id={`person-${p.id}`}
-              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-gray-300 transition-shadow dark:border-gray-700 ${
-                highlight === p.id ? "ring-2 ring-indigo-500" : ""
+              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-line transition-shadow  ${
+                highlight === p.id ? "ring-2 ring-primary" : ""
               }`}
             >
               {/* Collapsed view */}
@@ -422,7 +422,7 @@ export default function EmailsPage() {
 
               {/* Expanded view */}
               {open && (
-                <div className="space-y-4 border-t border-gray-300 p-4 dark:border-gray-700">
+                <div className="space-y-4 border-t border-line p-4">
                   {editing ? (
                     <div className="space-y-3">
                       <input
@@ -451,7 +451,7 @@ export default function EmailsPage() {
                       />
                       <div className="flex gap-2">
                         <button
-                          className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white"
+                          className="min-h-11 flex-1 rounded-lg bg-primary font-medium text-white"
                           onClick={() => saveEdit(p)}
                         >
                           Save
@@ -482,7 +482,7 @@ export default function EmailsPage() {
                     {addrs.map((a) => (
                       <div
                         key={a.id}
-                        className="space-y-2 rounded-xl bg-gray-100 p-3 dark:bg-zinc-900"
+                        className="space-y-2 rounded-xl bg-ground p-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -491,7 +491,7 @@ export default function EmailsPage() {
                           </div>
                           {!readOnly && (
                             <button
-                              className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
+                              className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-danger"
                               onClick={() => removeEmail(p, a)}
                               aria-label={`Remove ${a.email}`}
                             >
@@ -562,7 +562,7 @@ export default function EmailsPage() {
                       />
                     </div>
                     <button
-                      className="min-h-11 w-full rounded-lg bg-indigo-600 font-medium text-white disabled:opacity-50"
+                      className="min-h-11 w-full rounded-lg bg-primary font-medium text-white disabled:opacity-50"
                       disabled={!newEmail.trim()}
                       onClick={() => addEmailTo(p)}
                     >
@@ -592,7 +592,7 @@ export default function EmailsPage() {
       </ul>
       {!pq.loading && shown.length === 0 && !pq.error && (
         <EmptyState
-          icon="✉️"
+          icon="emails"
           title={people.length === 0 ? "No entries yet" : "Nothing matches your search."}
           action={
             people.length === 0 && !showForm && !readOnly ? (

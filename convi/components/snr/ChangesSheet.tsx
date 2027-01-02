@@ -66,7 +66,7 @@ export default function ChangesSheet({ link, onClose, onDone }: { link: LinkInfo
       {error && <ErrorText>{error}</ErrorText>}
       {!data && !error && <ListSkeleton rows={2} className="h-20" />}
       {data?.outgoing && (
-        <p className="rounded-lg bg-indigo-50 p-2 text-sm text-indigo-900 dark:bg-indigo-950 dark:text-indigo-100">
+        <p className="rounded-lg bg-primary-tint p-2 text-sm text-primary-ink">
           You already sent changes that are waiting. Sending again replaces them with this version.
         </p>
       )}

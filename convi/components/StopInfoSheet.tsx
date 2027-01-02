@@ -86,10 +86,10 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
             <p className="text-sm text-muted">Loading details...</p>
           )}
           {stop.itemKey && status === "error" && !info && (
-            <p className="text-sm text-amber-700 dark:text-amber-400">Couldn&apos;t load the saved details right now.</p>
+            <p className="text-sm text-attn">Couldn&apos;t load the saved details right now.</p>
           )}
           {gone && (
-            <p className="text-sm text-amber-700 dark:text-amber-400">
+            <p className="text-sm text-attn">
               This saved location no longer exists (it was deleted or moved out of your account).
               You can still open it in Google Maps by its coordinates.
             </p>

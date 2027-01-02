@@ -32,7 +32,7 @@ export function LinkMarker({ states, id }: { states: ItemStates; id: string }) {
       {links.map((l) => (
         <span
           key={l.link_id}
-          className={cx("block text-xs", l.waiting ? "font-medium text-amber-800 dark:text-amber-300" : "text-indigo-800 dark:text-indigo-300")}
+          className={cx("block text-xs", l.waiting ? "font-medium text-attn-strong " : "text-primary-ink ")}
         >
           {linkText(l)}
         </span>
@@ -127,8 +127,8 @@ export default function SnrItemBar({
           className={cx(
             "inline-flex min-h-11 max-w-full items-center rounded-full border px-3 text-left text-sm",
             l.waiting
-              ? "border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-              : "border-indigo-300 bg-indigo-50 text-indigo-900 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-100"
+              ? "border-attn bg-attn-tint text-attn-strong  "
+              : "border-primary-tint bg-primary-tint text-primary-ink   "
           )}
         >
           <span className="truncate">{linkText(l)}</span>

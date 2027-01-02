@@ -8,23 +8,23 @@ import { Button } from "@/components/ui/Button";
 import { Badge, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { cardClass, pageClass } from "@/components/ui/styles";
 
-const LABEL: Record<string, { text: string; tone: "indigo" | "gray" | "green" | "red" | "amber" }> = {
-  "account.create": { text: "Created account", tone: "green" },
-  "account.edit": { text: "Edited account", tone: "gray" },
-  "account.promote": { text: "Promoted", tone: "indigo" },
-  "account.demote": { text: "Demoted", tone: "amber" },
-  "account.disable": { text: "Disabled", tone: "red" },
-  "account.enable": { text: "Enabled", tone: "green" },
-  "account.delete": { text: "Deleted account", tone: "red" },
-  "account.password_reset": { text: "Reset password", tone: "amber" },
-  "account.export": { text: "Exported data", tone: "gray" },
-  "account.import": { text: "Imported data", tone: "amber" },
-  "act_as.start": { text: "Opened account", tone: "red" },
-  "act_as.end": { text: "Closed account", tone: "gray" },
-  "self.password_change": { text: "Changed own password", tone: "gray" },
-  "self.export": { text: "Downloaded own data", tone: "gray" },
-  "cadaster.rename": { text: "Renamed cadaster", tone: "amber" },
-  "cadaster.delete": { text: "Deleted cadaster", tone: "red" },
+const LABEL: Record<string, { text: string; tone: "primary" | "neutral" | "attn" | "danger" }> = {
+  "account.create": { text: "Created account", tone: "primary" },
+  "account.edit": { text: "Edited account", tone: "neutral" },
+  "account.promote": { text: "Promoted", tone: "primary" },
+  "account.demote": { text: "Demoted", tone: "attn" },
+  "account.disable": { text: "Disabled", tone: "danger" },
+  "account.enable": { text: "Enabled", tone: "primary" },
+  "account.delete": { text: "Deleted account", tone: "danger" },
+  "account.password_reset": { text: "Reset password", tone: "attn" },
+  "account.export": { text: "Exported data", tone: "neutral" },
+  "account.import": { text: "Imported data", tone: "attn" },
+  "act_as.start": { text: "Opened account", tone: "danger" },
+  "act_as.end": { text: "Closed account", tone: "neutral" },
+  "self.password_change": { text: "Changed own password", tone: "neutral" },
+  "self.export": { text: "Downloaded own data", tone: "neutral" },
+  "cadaster.rename": { text: "Renamed cadaster", tone: "attn" },
+  "cadaster.delete": { text: "Deleted cadaster", tone: "danger" },
 };
 
 function summary(e: AuditEntry) {
@@ -80,11 +80,11 @@ export default function AuditPage() {
       {entries === null ? (
         !error && <ListSkeleton rows={6} className="h-16" />
       ) : entries.length === 0 ? (
-        <EmptyState icon="📜" title="No admin actions yet." />
+        <EmptyState icon="history" title="No admin actions yet." />
       ) : (
         <ul className="space-y-2">
           {entries.map((e) => {
-            const l = LABEL[e.action] ?? { text: e.action, tone: "gray" as const };
+            const l = LABEL[e.action] ?? { text: e.action, tone: "neutral" as const };
             const s = summary(e);
             return (
               <li key={e.id} className={`${cardClass} space-y-1 p-3`}>

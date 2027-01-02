@@ -73,7 +73,7 @@ export default function LoginPage() {
     <main className="flex min-h-dvh items-center justify-center px-4 py-6">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-2xl border border-gray-300 p-5 sm:p-6 dark:border-gray-700"
+        className="w-full max-w-sm space-y-4 rounded-2xl border border-line p-5 sm:p-6"
         noValidate
       >
         <div>
@@ -82,7 +82,7 @@ export default function LoginPage() {
         </div>
 
         {notice && (
-          <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <p role="status" className="rounded-lg bg-attn-tint p-3 text-sm text-attn-strong">
             {notice}
           </p>
         )}

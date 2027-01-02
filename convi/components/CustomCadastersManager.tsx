@@ -17,7 +17,7 @@ import {
 import { useDialogs } from "@/components/ui/Dialogs";
 
 const smallBtn =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-gray-400 px-2 text-sm";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-field px-2 text-sm";
 
 // The cadasters everyone added (one shared list). The super admin can rename or delete them.
 export default function CustomCadastersManager() {
@@ -136,7 +136,7 @@ export default function CustomCadastersManager() {
             a place&apos;s Cadaster field and choosing “Use as a new cadaster”.
           </p>
           {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+            <p className="text-sm text-danger">{error}</p>
           )}
           {msg && <p className="text-sm text-muted">{msg}</p>}
           {loaded && !error && list.length === 0 && (
@@ -151,7 +151,7 @@ export default function CustomCadastersManager() {
                 {items.map((c) => (
                   <li
                     key={c.id}
-                    className="flex items-center gap-2 rounded-xl border border-gray-300 p-2 pl-3 dark:border-gray-700"
+                    className="flex items-center gap-2 rounded-xl border border-line p-2 pl-3"
                   >
                     <span className="min-w-0 flex-1 break-words">{c.name}</span>
                     {canEdit && (
@@ -165,7 +165,7 @@ export default function CustomCadastersManager() {
                           ✏️
                         </button>
                         <button
-                          className={`${smallBtn} text-red-600 dark:text-red-400`}
+                          className={`${smallBtn} text-danger `}
                           onClick={() => remove(c)}
                           disabled={busy}
                           aria-label={`Delete ${c.name}`}

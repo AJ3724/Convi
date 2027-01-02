@@ -175,7 +175,7 @@ export default function GroupSheet({
                     <p className="min-w-0 flex-1 truncate font-medium">
                       {m.name}
                     </p>
-                    <Badge tone={m.role === "owner" ? "indigo" : m.role === "admin" ? "amber" : "gray"}>{ROLE_LABEL[m.role]}</Badge>
+                    <Badge tone={m.role === "owner" ? "primary" : m.role === "admin" ? "attn" : "neutral"}>{ROLE_LABEL[m.role]}</Badge>
                   </div>
                   {(isOwner && !self) || canRemove ? (
                     <div className="flex flex-wrap gap-2">

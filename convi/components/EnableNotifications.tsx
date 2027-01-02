@@ -88,7 +88,7 @@ export default function EnableNotifications() {
     }
   }
 
-  const box = "rounded-2xl border border-gray-300 dark:border-gray-700 p-4 space-y-2";
+  const box = "rounded-2xl border border-line  p-4 space-y-2";
 
   if (status === "checking") return null;
   // while viewing someone else's data, this device must not subscribe to their reminders
@@ -117,11 +117,11 @@ export default function EnableNotifications() {
       )}
       {status === "on" && (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-emerald-700 dark:text-emerald-400">Enabled on this device ✓</p>
+          <p className="text-sm text-primary-ink">Enabled on this device ✓</p>
           <Button onClick={disable}>Turn off</Button>
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </div>
   );
 }

@@ -25,7 +25,7 @@ type Tab = "with-me" | "received" | "sent" | "linked" | "settings" | "groups";
 const TABS: Tab[] = ["with-me", "received", "sent", "linked", "settings", "groups"];
 type Data = { overview: Overview; invitations: MyInvitation[]; forMe: InvitationForMe[] };
 
-const ROLE_TONE = { owner: "indigo", admin: "amber", member: "gray" } as const;
+const ROLE_TONE = { owner: "primary", admin: "neutral", member: "neutral" } as const;
 
 export default function SharingPage() {
   const me = useMe();
@@ -110,7 +110,7 @@ export default function SharingPage() {
     return (
       <main className={pageClass}>
         <PageHeader title="👥 Sharing" back="/dashboard" />
-        <EmptyState icon="🔒" title="Sharing is private to each user.">
+        <EmptyState icon="lock" title="Sharing is private to each user.">
           Exit &quot;Open as user&quot; to manage your own sharing. Administrators can&apos;t see or change what users share.
         </EmptyState>
       </main>
@@ -135,7 +135,7 @@ export default function SharingPage() {
       )}
 
       {q.error && (
-        <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <p role="alert" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
           {isMigrationMsg(q.error) ? q.error : `Could not load sharing: ${q.error}`}
         </p>
       )}
@@ -143,10 +143,10 @@ export default function SharingPage() {
       {d && d.forMe.length > 0 && (
         <section className="space-y-2" aria-labelledby="for-you">
           <h2 id="for-you" className="font-semibold">
-            Invitations for you <Badge tone="amber">{d.forMe.length}</Badge>
+            Invitations for you <Badge tone="attn">{d.forMe.length}</Badge>
           </h2>
           {d.forMe.map((i) => (
-            <div key={i.invitation_id} className={cx(cardClass, "space-y-2 border-amber-400 p-3")}>
+            <div key={i.invitation_id} className={cx(cardClass, "space-y-2 border-attn p-3")}>
               <p>
                 <strong>{i.inviter_name}</strong>{" "}
                 {i.type === "group" ? (
@@ -171,7 +171,7 @@ export default function SharingPage() {
         </section>
       )}
 
-      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-zinc-800 sm:grid-cols-6">
+      <div role="tablist" aria-label="Sharing" className="grid grid-cols-3 gap-1 rounded-xl bg-ground p-1 sm:grid-cols-6">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -182,7 +182,7 @@ export default function SharingPage() {
             onClick={() => setTab(t.id)}
             className={cx(
               "min-h-11 rounded-lg px-1 text-sm font-medium leading-tight",
-              tab === t.id ? "bg-white shadow dark:bg-zinc-950" : "text-muted"
+              tab === t.id ? "bg-surface  " : "text-muted"
             )}
           >
             {t.label}
@@ -232,7 +232,7 @@ export default function SharingPage() {
             </Button>
           </form>
           {d.overview.groups.length === 0 ? (
-            <EmptyState icon="👥" title="No groups yet.">
+            <EmptyState icon="sharing" title="No groups yet.">
               Create a group and invite people with a link. Then, in My access settings, choose what the group may see of yours.
             </EmptyState>
           ) : (

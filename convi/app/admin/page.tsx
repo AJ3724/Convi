@@ -36,7 +36,7 @@ function OnceSecret({ secret, email, onClose }: { secret: string | null; email: 
         </Button>
       }
     >
-      <p className="select-all break-all rounded-xl bg-gray-100 p-4 text-center font-mono text-xl tracking-wide dark:bg-zinc-800">
+      <p className="select-all break-all rounded-xl bg-ground p-4 text-center font-mono text-xl tracking-wide">
         {secret}
       </p>
       <Button
@@ -399,8 +399,8 @@ function AccountSheet({
         <span className="flex flex-wrap items-center gap-2">
           <span className="break-all">{a.email}</span>
           <RoleBadge role={a.role} />
-          {a.disabled ? <Badge tone="red">Disabled</Badge> : <Badge tone="green">Active</Badge>}
-          {a.must_change_password && <Badge tone="amber">Must change password</Badge>}
+          {a.disabled ? <Badge tone="danger">Disabled</Badge> : <Badge tone="primary">Active</Badge>}
+          {a.must_change_password && <Badge tone="attn">Must change password</Badge>}
         </span>
       }
     >
@@ -482,8 +482,8 @@ function AccountSheet({
             }}
           />
           {!self && (
-            <div className="mt-2 grid gap-2 border-t border-gray-200 pt-3 dark:border-gray-700">
-              <p className="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-400">Danger zone</p>
+            <div className="mt-2 grid gap-2 border-t border-divider pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-danger">Danger zone</p>
               <Button variant="danger" onClick={toggleDisabled} loading={busy === "disable"}>
                 {a.disabled ? "✅ Enable account" : "⛔ Disable account"}
               </Button>
@@ -566,7 +566,7 @@ export default function AdminPage() {
         !error && <ListSkeleton rows={4} />
       ) : shown.length === 0 ? (
         <EmptyState
-          icon="👥"
+          icon="sharing"
           title={accounts.length ? "No account matches your search." : "No accounts yet."}
           action={<Button variant="primary" onClick={() => setCreating(true)}>Create account</Button>}
         />
@@ -579,16 +579,16 @@ export default function AdminPage() {
                 onClick={() => setOpenId(a.user_id)}
                 className={cx(
                   cardClass,
-                  "flex w-full flex-col gap-1 p-4 text-left hover:bg-gray-50 dark:hover:bg-zinc-900",
+                  "flex w-full flex-col gap-1 p-4 text-left hover:bg-ground ",
                   a.disabled && "opacity-70"
                 )}
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold">{a.display_name || a.email}</span>
-                  {a.user_id === me && <Badge tone="indigo">You</Badge>}
+                  {a.user_id === me && <Badge tone="primary">You</Badge>}
                   <RoleBadge role={a.role} />
-                  {a.disabled ? <Badge tone="red">Disabled</Badge> : <Badge tone="green">Active</Badge>}
-                  {a.must_change_password && <Badge tone="amber">Temp password</Badge>}
+                  {a.disabled ? <Badge tone="danger">Disabled</Badge> : <Badge tone="primary">Active</Badge>}
+                  {a.must_change_password && <Badge tone="attn">Temp password</Badge>}
                 </span>
                 <span className="break-all text-sm text-muted">{a.email}</span>
                 <span className="text-xs text-muted">

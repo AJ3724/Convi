@@ -135,7 +135,7 @@ export default function DistrictPage() {
     return (
       <main className={pageClass}>
         <PageHeader title="District not found" back="/folders" />
-        <EmptyState icon="🏙" title="There's no district at this address." action={<ButtonLink href="/folders">Back to Folders</ButtonLink>} />
+        <EmptyState icon="pin" title="There's no district at this address." action={<ButtonLink href="/folders">Back to Folders</ButtonLink>} />
       </main>
     );
   }
@@ -224,7 +224,7 @@ export default function DistrictPage() {
 
       {loaded && shown.length === 0 && !pq.error && (
         <EmptyState
-          icon="🏙"
+          icon="pin"
           title={
             places.length === 0
               ? isUnassigned

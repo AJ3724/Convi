@@ -39,10 +39,10 @@ const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? (x[0] ?? null) : x)
 const input = inputClass;
 
 const typeStyle: Record<BubbleType, string> = {
-  text: "bg-indigo-100 dark:bg-indigo-950",
-  link: "bg-sky-100 dark:bg-sky-950",
-  task: "bg-emerald-100 dark:bg-emerald-950",
-  reminder: "bg-amber-100 dark:bg-amber-950",
+  text: "bg-primary-tint ",
+  link: "bg-primary-tint ",
+  task: "bg-primary-tint ",
+  reminder: "bg-attn-tint ",
 };
 
 export default function EditorPage() {
@@ -212,7 +212,7 @@ export default function EditorPage() {
       <main className="mx-auto min-h-dvh w-full max-w-2xl space-y-4 px-4 pt-4 sm:px-6">
         <PageHeader title="Page not found" back={`/notes/${bookId}`} />
         <EmptyState
-          icon="📄"
+          icon="file"
           title="This page doesn't exist or was deleted."
           action={<ButtonLink href={`/notes/${bookId}`}>Back to the book</ButtonLink>}
         />
@@ -231,7 +231,7 @@ export default function EditorPage() {
               defaultValue={pageTitle}
               readOnly={readOnly}
               onBlur={(e) => renamePage(e.target.value)}
-              className="w-full min-h-11 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-indigo-500/40 sm:text-2xl"
+              className="w-full min-h-11 rounded-lg bg-transparent px-1 text-xl font-bold outline-none focus:ring-2 focus:ring-primary/40 sm:text-2xl"
               aria-label="Page title"
             />
           }
@@ -308,12 +308,12 @@ export default function EditorPage() {
                     )}
 
                     {task?.due_at && (
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                      <p className="text-xs text-muted">
                         Due {new Date(task.due_at).toLocaleString()}
                       </p>
                     )}
                     {reminder && (
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                      <p className="text-xs text-muted">
                         {new Date(reminder.remind_at).toLocaleString()}
                         {reminder.is_sent ? " · sent" : ""}
                       </p>
@@ -323,7 +323,7 @@ export default function EditorPage() {
                   {!readOnly && (
                     <button
                       onClick={() => removeBubble(b)}
-                      className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-red-600"
+                      className="-m-2.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-danger"
                       aria-label="Delete bubble"
                     >
                       ✕
@@ -334,7 +334,7 @@ export default function EditorPage() {
             );
           })}
           {!q.loading && bubbles.length === 0 && !q.error && (
-            <EmptyState icon="💬" title="Empty page">
+            <EmptyState icon="text" title="Empty page">
               {readOnly ? null : "Add your first bubble with the box at the bottom."}
             </EmptyState>
           )}
@@ -345,7 +345,7 @@ export default function EditorPage() {
       {!readOnly && (
         <form
           onSubmit={addBubble}
-          className="sticky bottom-0 space-y-2 border-t border-gray-300 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-gray-700 dark:bg-zinc-900 sm:px-6"
+          className="sticky bottom-0 space-y-2 border-t border-line bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6"
         >
           <div className={`grid gap-2 ${types.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
             {types.map((t) => (

@@ -211,7 +211,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
 
         {showList && (
           <ul
-            className="max-h-64 overflow-y-auto rounded-lg border border-gray-300 bg-white dark:border-gray-700 dark:bg-zinc-900"
+            className="max-h-64 overflow-y-auto rounded-lg border border-line bg-surface"
             onMouseDown={(e) => e.preventDefault()}
           >
             {suggestions.map((s) => (
@@ -219,12 +219,12 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
                 <button
                   type="button"
                   onClick={() => pick(s)}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left hover:bg-gray-100 dark:hover:bg-zinc-800"
+                  className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left hover:bg-ground"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="break-words">{s.cadaster}</span>
                     {s.custom && (
-                      <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-200">
+                      <span className="shrink-0 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-medium text-primary-ink">
                         yours
                       </span>
                     )}
@@ -237,14 +237,14 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
               <li className="px-3 py-2 text-sm text-muted">No similar cadaster in the list.</li>
             )}
             {district && !exact && (
-              <li className="border-t border-gray-300 dark:border-gray-700">
+              <li className="border-t border-line">
                 <button
                   type="button"
                   onClick={() => {
                     setCustomOk(true);
                     setOpen(false);
                   }}
-                  className="flex min-h-11 w-full items-center px-3 text-left text-sm text-indigo-600 hover:bg-gray-100 dark:hover:bg-zinc-800"
+                  className="flex min-h-11 w-full items-center px-3 text-left text-sm text-primary hover:bg-ground"
                 >
                   ➕ Use “{typed}” as a new cadaster in {district}
                 </button>
@@ -254,7 +254,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         )}
 
         {!showList && typed && (
-          <p className={`text-xs ${exact || customOk ? "text-muted" : "text-amber-600"}`}>
+          <p className={`text-xs ${exact || customOk ? "text-muted" : "text-attn"}`}>
             {exact
               ? exactIsCustom
                 ? "✓ From your cadasters"
@@ -334,7 +334,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         </div>
         <button
           type="button"
-          className="min-h-11 text-sm text-indigo-700 underline dark:text-indigo-300"
+          className="min-h-11 text-sm text-primary-ink underline"
           onClick={() => {
             if (manual) lastRead.current = ""; // re-read the link on the next save
             setManual(!manual);
@@ -362,7 +362,7 @@ export default function PlaceForm({ initial, submitLabel, onSubmit, onCancel, fo
         </label>
       )}
 
-      {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
       <div className="flex gap-2">
         <button disabled={busy} aria-busy={busy || undefined} className={`${buttonClass("primary", "lg")} flex-1`}>

@@ -161,7 +161,7 @@ export default function RouteMap({ points, path, onDetails }: Props) {
   return (
     <div
       ref={el}
-      className="isolate h-80 w-full overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700 sm:h-96"
+      className="isolate h-80 w-full overflow-hidden rounded-2xl border border-line sm:h-96"
     />
   );
 }

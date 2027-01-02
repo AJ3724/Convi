@@ -44,7 +44,7 @@ export default async function DashboardPage() {
     (typeof pendingCount === "number" ? pendingCount : 0) + (typeof snrCount === "number" ? snrCount : 0);
 
   const bigBtn =
-    "flex min-h-16 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-3 text-center text-lg font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500";
+    "flex min-h-16 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-center text-lg font-medium text-white hover:bg-primary-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
   return (
     <main className={pageClass}>
@@ -59,7 +59,7 @@ export default async function DashboardPage() {
       </section>
 
       {missing && (
-        <p role="alert" className="rounded-xl border border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <p role="alert" className="rounded-xl border border-attn bg-attn-tint p-3 text-sm text-attn-strong">
           {ROLES_MIGRATION_MSG}
         </p>
       )}
@@ -73,7 +73,7 @@ export default async function DashboardPage() {
         <Link href="/sharing" className={`${bigBtn} col-span-2 relative`}>
           <span aria-hidden>👥</span> Sharing
           {pending > 0 && (
-            <span className="ml-1 inline-flex min-w-7 items-center justify-center rounded-full bg-amber-400 px-2 text-base font-bold text-amber-950">
+            <span className="ml-1 inline-flex min-w-7 items-center justify-center rounded-full bg-attn px-2 text-base font-bold text-attn-strong">
               {pending}
               <span className="sr-only"> pending invitation{pending === 1 ? "" : "s"}</span>
             </span>
@@ -82,7 +82,7 @@ export default async function DashboardPage() {
         {role === "super_admin" && (
           <Link
             href="/admin"
-            className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-indigo-600 px-3 text-lg font-medium text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950"
+            className="col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 border-primary px-3 text-lg font-medium text-primary-ink hover:bg-primary-tint"
           >
             <span aria-hidden>🛡</span> Admin
           </Link>

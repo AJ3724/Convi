@@ -76,10 +76,10 @@ function Toggle({
         aria-hidden
         className={cx(
           "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
-          checked ? "bg-indigo-600" : "bg-gray-300 dark:bg-zinc-700"
+          checked ? "bg-primary" : "bg-line "
         )}
       >
-        <span className={cx("inline-block h-5 w-5 rounded-full bg-white shadow transition-transform", checked ? "translate-x-6" : "translate-x-1")} />
+        <span className={cx("inline-block h-5 w-5 rounded-full bg-surface  transition-transform", checked ? "translate-x-6" : "translate-x-1")} />
       </span>
     </button>
   );
@@ -155,7 +155,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
 
   if (q.error) {
     return (
-      <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+      <p role="alert" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
         {isSnrMigrationMsg(q.error) ? q.error : `Could not load your copies: ${q.error}`}
       </p>
     );
@@ -173,7 +173,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
             ) : (
               <ul className="space-y-2">
                 {d.proposals.map((p) => (
-                  <li key={p.id} className={cx(cardClass, "space-y-2 border-amber-400 p-3 dark:border-amber-600")}>
+                  <li key={p.id} className={cx(cardClass, "space-y-2 border-attn p-3 ")}>
                     <p>
                       <strong>{p.from_name}</strong> sent changes to your {KIND_LABEL[p.kind].toLowerCase()}{" "}
                       <strong>
@@ -181,7 +181,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
                       </strong>
                       {p.muted && <> <Badge>muted</Badge></>}
                     </p>
-                    {p.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-2 text-sm dark:bg-zinc-800">“{p.note}”</p>}
+                    {p.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">“{p.note}”</p>}
                     <p className="text-xs text-muted">
                       {when(p.created_at)} · {daysLeft(p.expires_at)}
                     </p>
@@ -197,7 +197,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
           <section className="space-y-2" aria-labelledby="snr-received">
             <h3 id="snr-received" className="font-semibold">Copies sent to you</h3>
             {d.received.length === 0 ? (
-              <EmptyState icon="📭" title="Nothing waiting.">
+              <EmptyState icon="inbox" title="Nothing waiting.">
                 When someone you&apos;re connected with sends you a copy (a folder, a notes book, a map…), it shows here. You
                 choose whether to keep it.
               </EmptyState>
@@ -212,7 +212,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
                       </strong>
                       {t.muted && <> <Badge>muted</Badge></>}
                     </p>
-                    {t.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-2 text-sm dark:bg-zinc-800">“{t.message}”</p>}
+                    {t.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">“{t.message}”</p>}
                     <p className="text-xs text-muted">
                       {when(t.created_at)} · {daysLeft(t.expires_at)}
                     </p>
@@ -230,14 +230,14 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
       {sub === "sent" && (
         <section className="space-y-2" aria-label="Sent">
           {d.sent.length === 0 ? (
-            <EmptyState icon="📨" title="You haven't sent anything yet.">
+            <EmptyState icon="send" title="You haven't sent anything yet.">
               Use “📤 Share with a person” above and choose “Send a copy”, or “📨 Send a copy” on a folder, notes book or
               saved map.
             </EmptyState>
           ) : (
             <ul className="space-y-2">
               {d.sent.map((s) => (
-                <li key={`${s.type}:${s.id}`} className={cx(cardClass, "space-y-2 p-3", s.unseen && "border-indigo-500")}>
+                <li key={`${s.type}:${s.id}`} className={cx(cardClass, "space-y-2 p-3", s.unseen && "border-primary")}>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">
@@ -251,7 +251,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
                     <Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
                   </div>
                   {s.decision_note && (
-                    <p className="whitespace-pre-wrap break-words rounded-lg bg-gray-50 p-2 text-sm dark:bg-zinc-800">
+                    <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">
                       {s.status === "rejected" ? "Reason: " : ""}
                       {s.decision_note}
                     </p>
@@ -276,7 +276,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
       {sub === "linked" && (
         <section className="space-y-2" aria-label="Linked items">
           {d.links.length === 0 ? (
-            <EmptyState icon="🔗" title="No linked items.">
+            <EmptyState icon="link" title="No linked items.">
               When someone accepts a copy you sent (or you accept one), the two copies are linked here. Each of you
               changes your own, and you can send each other your changes to review.
             </EmptyState>
@@ -345,7 +345,7 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
                       <li key={id} className={cx(cardClass, "flex flex-wrap items-center gap-2 p-2 pl-3")}>
                         <span className="min-w-0 flex-1 truncate">{name}</span>
                         <select
-                          className="min-h-11 rounded-lg border border-gray-300 bg-white px-2 text-base dark:border-gray-600 dark:bg-zinc-900"
+                          className="min-h-11 rounded-lg border border-line bg-surface px-2 text-base"
                           value={level ?? ""}
                           disabled={busy === `block:${id}`}
                           aria-label={`What ${name} can send you`}

@@ -32,7 +32,7 @@ export default function InviteLinkSheet({
         </Button>
       }
     >
-      <p className="select-all break-all rounded-xl bg-gray-100 p-3 font-mono text-sm dark:bg-zinc-800">{url ?? ""}</p>
+      <p className="select-all break-all rounded-xl bg-ground p-3 font-mono text-sm">{url ?? ""}</p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Button
           onClick={async () => {

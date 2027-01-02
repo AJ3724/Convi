@@ -118,7 +118,7 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
     return (
       <main className={pageClass}>
         <PageHeader title="Not available" back="/admin" />
-        <EmptyState icon="🔒" title="Shared screens can't be opened while you're opening another account." />
+        <EmptyState icon="lock" title="Shared screens can't be opened while you're opening another account." />
       </main>
     );
   }
@@ -145,8 +145,8 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
   return (
     <ViewingContext.Provider value={value}>
       {/* a teal frame around the whole screen: this is not my data */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-50 border-4 border-teal-600" />
-      <div role="status" className="bg-teal-700 px-4 py-2 text-sm text-white sm:px-6">
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-50 border-4 border-primary" />
+      <div role="status" className="bg-primary-ink px-4 py-2 text-sm text-white sm:px-6">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">
             <span aria-hidden>👁 </span>Viewing <strong className="break-words">{ownerName}</strong>&apos;s{" "}
@@ -154,7 +154,7 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
           </span>
           <Link
             href="/sharing"
-            className="inline-flex min-h-11 items-center rounded-lg bg-white px-3 font-semibold text-teal-800 hover:bg-teal-50"
+            className="inline-flex min-h-11 items-center rounded-lg bg-surface px-3 font-semibold text-primary-ink hover:bg-primary-tint"
           >
             ← My account
           </Link>
@@ -187,7 +187,7 @@ function SectionChip({ ownerId, s, active }: { ownerId: string; s: Section; acti
       href={`${VIEW_PREFIX}/${ownerId}${SECTION_HOME[s]}`}
       aria-current={active ? "page" : undefined}
       className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm ${
-        active ? "bg-white font-semibold text-teal-800" : "bg-teal-800/60 text-white hover:bg-teal-800"
+        active ? "bg-surface font-semibold text-primary-ink" : "bg-primary-ink/60 text-white hover:bg-primary-ink"
       }`}
     >
       <span aria-hidden>{SECTION_ICON[s]}</span>
@@ -214,7 +214,7 @@ function AccessRemoved({
     <main className={pageClass}>
       <PageHeader title={removed ? "Access was removed" : "No access"} back="/sharing" />
       <EmptyState
-        icon="🔒"
+        icon="lock"
         title={removed ? "Access was removed" : "You can't see this"}
         action={
           <div className="flex flex-wrap justify-center gap-2">

@@ -56,7 +56,7 @@ export default function FoldersHome() {
   const error = q.error;
 
   const tile =
-    "flex min-h-20 flex-col items-center justify-center rounded-xl border border-gray-300 px-3 py-3 text-center dark:border-gray-700";
+    "flex min-h-20 flex-col items-center justify-center rounded-xl border border-line px-3 py-3 text-center ";
 
   return (
     <main className={pageClass}>
@@ -67,14 +67,14 @@ export default function FoldersHome() {
       <div className="grid grid-cols-2 gap-3">
         <Link
           href="/folders/regular"
-          className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-center text-white hover:bg-indigo-700"
+          className="flex min-h-16 flex-col items-center justify-center rounded-xl bg-primary px-3 py-2 text-center text-white hover:bg-primary-ink"
         >
           <span className="text-lg font-medium">{readOnly ? "📁 Folders" : "➕ Add folder"}</span>
           <span className="text-xs opacity-90">{readOnly ? "Open the folders" : "Create folders and add locations"}</span>
         </Link>
         <Link
           href="/folders/single"
-          className="flex min-h-16 flex-col items-center justify-center rounded-xl border border-indigo-600 px-3 py-2 text-center"
+          className="flex min-h-16 flex-col items-center justify-center rounded-xl border border-primary px-3 py-2 text-center"
         >
           <span className="text-lg font-medium">📍 Single locations</span>
           <span className="text-xs text-muted">
@@ -99,7 +99,7 @@ export default function FoldersHome() {
             </Link>
           ))}
           {unassigned > 0 && (
-            <Link href="/folders/district/unassigned" className={`${tile} col-span-2 border-amber-500`}>
+            <Link href="/folders/district/unassigned" className={`${tile} col-span-2 border-attn`}>
               <span className="font-semibold">No district yet</span>
               <span className="text-sm text-muted">
                 {unassigned} older location{unassigned === 1 ? "" : "s"} to sort

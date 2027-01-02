@@ -89,7 +89,7 @@ export default function RegularFoldersPage() {
           type="color"
           value={color}
           onChange={(e) => setColor(e.target.value)}
-          className="h-11 w-12 shrink-0 rounded-lg border border-gray-300 bg-transparent p-1"
+          className="h-11 w-12 shrink-0 rounded-lg border border-line bg-transparent p-1"
           aria-label="Folder color"
         />
         <Button type="submit" variant="primary" className="shrink-0" loading={busy} disabled={!name.trim()}>
@@ -139,7 +139,7 @@ export default function RegularFoldersPage() {
         ))}
       </ul>
       {!fq.loading && folders.length === 0 && !fq.error && (
-        <EmptyState icon="📁" title="No folders yet">{readOnly ? null : "Type a name above and tap + Add to create your first folder."}</EmptyState>
+        <EmptyState icon="folder" title="No folders yet">{readOnly ? null : "Type a name above and tap + Add to create your first folder."}</EmptyState>
       )}
     </main>
   );

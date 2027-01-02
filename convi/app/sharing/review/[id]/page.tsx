@@ -129,7 +129,7 @@ export default function ReviewPage() {
           {removals.length > 0 && (
             <>
               <p className="text-sm font-medium">These will be deleted from your {what}:</p>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-red-800 dark:text-red-300">
+              <ul className="list-disc space-y-1 pl-5 text-sm text-danger">
                 {removals.slice(0, 20).map((c) => (
                   <li key={c.id} className="break-words">
                     {deletionLine(r, c)}
@@ -217,7 +217,7 @@ export default function ReviewPage() {
     return (
       <main className={pageClass}>
         <PageHeader title="Review changes" back="/sharing" />
-        <EmptyState icon="🔒" title="Not available in “Open as user”.">Changes are reviewed by the account&apos;s owner only.</EmptyState>
+        <EmptyState icon="lock" title="Not available in “Open as user”.">Changes are reviewed by the account&apos;s owner only.</EmptyState>
       </main>
     );
   }
@@ -228,12 +228,12 @@ export default function ReviewPage() {
       {!loaded && <ListSkeleton rows={3} className="h-24" />}
       {error && <ErrorText>{error}</ErrorText>}
       {loaded && !error && !r && (
-        <EmptyState icon="🔍" title="This proposal doesn't exist or isn't yours to see." />
+        <EmptyState icon="search" title="This proposal doesn't exist or isn't yours to see." />
       )}
 
       {r && (
         <>
-          <section className={cx(cardClass, "space-y-2 border-indigo-300 bg-indigo-50/60 p-3 dark:border-indigo-800 dark:bg-indigo-950/40")}>
+          <section className={cx(cardClass, "space-y-2 border-primary-tint bg-primary-tint/60 p-3  ")}>
             <p>
               {r.incoming ? (
                 <>
@@ -254,7 +254,7 @@ export default function ReviewPage() {
               {r.status === "pending" && <span>· {daysLeft(r.expires_at)}</span>}
             </div>
             <p className="font-medium">{summary(r.kind, changes)}</p>
-            {r.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-white p-2 text-sm dark:bg-zinc-900">“{r.note}”</p>}
+            {r.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-surface p-2 text-sm">“{r.note}”</p>}
             {r.decision_note && (
               <p className="whitespace-pre-wrap break-words text-sm">
                 {r.status === "rejected" ? "Reason: " : ""}
@@ -264,13 +264,13 @@ export default function ReviewPage() {
           </section>
 
           {r.paused && r.status === "pending" && (
-            <p className="rounded-xl bg-gray-100 p-3 text-sm dark:bg-zinc-800">
+            <p className="rounded-xl bg-ground p-3 text-sm">
               This is paused: {r.from_name}&apos;s account isn&apos;t available right now.
             </p>
           )}
 
           {open && r.conflict && (
-            <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+            <p role="alert" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
               ⚠️ Your {KIND_LABEL[r.kind].toLowerCase()} changed since these changes were made. Changes marked with ⚠️ touch something you changed too; each
               shows the version they started from, yours now, and theirs. You can still choose what to take.
             </p>
@@ -307,13 +307,13 @@ export default function ReviewPage() {
 
           {open && touchesReminders && (
             <label className="flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="h-5 w-5 accent-indigo-600" checked={arm} onChange={(e) => setArm(e.target.checked)} />
+              <input type="checkbox" className="h-5 w-5 accent-primary" checked={arm} onChange={(e) => setArm(e.target.checked)} />
               <span>Turn on new or moved reminders for me (otherwise they stay off)</span>
             </label>
           )}
 
           {open && (
-            <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur dark:border-gray-700 dark:bg-zinc-950/95 sm:mx-0 sm:rounded-xl sm:border">
+            <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-divider bg-surface/95 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
               <div className="grid gap-2 sm:grid-cols-3">
                 <Button variant="primary" size="lg" onClick={() => apply("all")} loading={busy === "all"} disabled={!!busy}>
                   Accept all

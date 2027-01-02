@@ -187,7 +187,7 @@ export default function LocationsPage() {
           <button
             onClick={locate}
             disabled={locating}
-            className="flex min-h-14 w-full items-center justify-center rounded-xl bg-indigo-600 text-lg font-medium text-white disabled:opacity-60"
+            className="flex min-h-14 w-full items-center justify-center rounded-xl bg-primary text-lg font-medium text-white disabled:opacity-60"
           >
             {locating ? "Getting your location..." : "📍 Save my current location"}
           </button>
@@ -206,7 +206,7 @@ export default function LocationsPage() {
             </p>
             <p className="text-xs text-muted">Accuracy: about ±{Math.round(pos.acc)} m</p>
             {pos.acc > 100 && (
-              <p className="mt-1 text-xs text-amber-600">
+              <p className="mt-1 text-xs text-attn">
                 Low accuracy. Tap “Refresh location”, ideally outdoors, before saving.
               </p>
             )}
@@ -273,8 +273,8 @@ export default function LocationsPage() {
             <li
               key={l.id}
               id={`loc-${l.id}`}
-              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-gray-300 dark:border-gray-700 ${
-                highlight === l.id ? "ring-2 ring-indigo-500" : ""
+              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-line  ${
+                highlight === l.id ? "ring-2 ring-primary" : ""
               }`}
             >
               <button
@@ -304,7 +304,7 @@ export default function LocationsPage() {
               </button>
 
               {open && (
-                <div className="space-y-3 border-t border-gray-300 p-4 dark:border-gray-700">
+                <div className="space-y-3 border-t border-line p-4">
                   {editing ? (
                     <div className="space-y-3">
                       <input
@@ -324,7 +324,7 @@ export default function LocationsPage() {
                       />
                       <div className="flex gap-2">
                         <button
-                          className="min-h-11 flex-1 rounded-lg bg-indigo-600 font-medium text-white"
+                          className="min-h-11 flex-1 rounded-lg bg-primary font-medium text-white"
                           onClick={() => saveEdit(l)}
                         >
                           Save
@@ -380,7 +380,7 @@ export default function LocationsPage() {
         })}
       </ul>
       {!lq.loading && shown.length === 0 && !lq.error && (
-        <EmptyState icon="📍" title={items.length === 0 ? "No saved locations yet" : "Nothing matches your search."}>
+        <EmptyState icon="pin" title={items.length === 0 ? "No saved locations yet" : "Nothing matches your search."}>
           {items.length === 0 && "Tap “Save my current location” while you're at a spot you want to remember."}
         </EmptyState>
       )}

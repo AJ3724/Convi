@@ -158,19 +158,19 @@ export default function ItemPicker({
     <div className="space-y-3">
       <input
         type="search"
-        className="w-full min-h-11 rounded-lg border border-gray-300 bg-white px-3 text-base dark:border-gray-600 dark:bg-zinc-900"
+        className="w-full min-h-11 rounded-lg border border-line bg-surface px-3 text-base"
         placeholder="Search my folders, books, maps…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         aria-label="Search what to send"
       />
-      {error && <p className="text-sm text-red-600 dark:text-red-400">Some lists could not be loaded: {error}</p>}
+      {error && <p className="text-sm text-danger">Some lists could not be loaded: {error}</p>}
       {shown.length === 0 && <p className="text-sm text-muted">{term ? "Nothing matches." : "You have nothing to send yet."}</p>}
       {shown.map((s) => {
         const isOpen = !!term || open.has(s.id);
         const ticked = s.items.filter((i) => keys.has(sendKey(i))).length;
         return (
-          <section key={s.id} className="rounded-xl border border-gray-200 dark:border-gray-700">
+          <section key={s.id} className="rounded-xl border border-divider">
             <button
               type="button"
               aria-expanded={isOpen}
@@ -186,7 +186,7 @@ export default function ItemPicker({
             >
               <span className="min-w-0 flex-1">
                 {s.label} <span className="text-sm font-normal text-muted">({s.items.length})</span>
-                {ticked > 0 && <span className="ml-1 text-sm text-indigo-700 dark:text-indigo-300">· {ticked} ticked</span>}
+                {ticked > 0 && <span className="ml-1 text-sm text-primary-ink">· {ticked} ticked</span>}
               </span>
               <span aria-hidden className={cx("text-muted transition-transform", isOpen && "rotate-90")}>
                 ›
@@ -198,10 +198,10 @@ export default function ItemPicker({
                   const on = keys.has(sendKey(i));
                   return (
                     <li key={sendKey(i)}>
-                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-gray-50 dark:hover:bg-zinc-800">
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-ground">
                         <input
                           type="checkbox"
-                          className="h-5 w-5 shrink-0 accent-indigo-600"
+                          className="h-5 w-5 shrink-0 accent-primary"
                           checked={on}
                           disabled={!on && picked.length >= MAX_SEND}
                           onChange={() => toggle(i)}

@@ -71,9 +71,9 @@ function Cell({ label, children, tone }: { label: string; children: React.ReactN
     <div
       className={cx(
         "min-w-0 rounded-lg p-2 text-sm",
-        tone === "new" && "bg-emerald-50 text-emerald-950 dark:bg-emerald-950/50 dark:text-emerald-100",
-        tone === "gone" && "bg-red-50 text-red-950 dark:bg-red-950/40 dark:text-red-100",
-        (tone === "old" || tone === "plain") && "bg-gray-50 dark:bg-zinc-800/60"
+        tone === "new" && "bg-primary-tint text-primary-ink  ",
+        tone === "gone" && "bg-danger-tint text-danger  ",
+        (tone === "old" || tone === "plain") && "bg-ground "
       )}
     >
       <div className="text-xs font-medium text-muted">{label}</div>
@@ -154,7 +154,7 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
     refField && ch.type === "changed" && (ch.fields ?? []).includes(refField.key)
       ? `moved from “${refTitle(refField.ref!, (ch.base as Child)[refField.key])}”`
       : null;
-  const tone = ch.type === "added" ? "green" : ch.type === "removed" ? "red" : "amber";
+  const tone = ch.type === "added" ? "primary" : ch.type === "removed" ? "danger" : "neutral";
   const mark = ch.type === "added" ? "Added" : ch.type === "removed" ? "Removed" : "Changed";
   const left = showMine && ch.mine !== undefined ? "mine" : "base";
   const showBase = threeWay && ch.conflict;
@@ -175,7 +175,7 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
         </span>
       )}
       {ch.conflict && (
-        <span className="mt-1 block text-xs text-amber-800 dark:text-amber-300">⚠️ You changed this too since the proposal was made.</span>
+        <span className="mt-1 block text-xs text-attn-strong">⚠️ You changed this too since the proposal was made.</span>
       )}
       {ch.already && <span className="mt-1 block text-xs text-muted">Yours already has this.</span>}
     </span>
@@ -205,8 +205,8 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
       className={cx(
         cardClass,
         "space-y-2 p-3",
-        ch.conflict && "border-amber-500 dark:border-amber-500",
-        selectable && selected?.has(ch.id) && "ring-2 ring-indigo-500"
+        ch.conflict && "border-attn ",
+        selectable && selected?.has(ch.id) && "ring-2 ring-primary"
       )}
     >
       <div className="flex items-start gap-2">
@@ -215,7 +215,7 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
             id={id}
             type="checkbox"
             aria-label={`Take: ${mark} ${what}`}
-            className="mt-2.5 h-6 w-6 shrink-0 accent-indigo-600"
+            className="mt-2.5 h-6 w-6 shrink-0 accent-primary"
             checked={!disabled && !!selected?.has(ch.id)}
             disabled={disabled}
             onChange={() => onToggle?.(ch.id)}
@@ -305,7 +305,7 @@ export default function DiffView({
               {selectable && onSelectMany && open.length > 1 && (
                 <button
                   type="button"
-                  className="min-h-11 rounded-lg px-2 text-sm text-indigo-700 underline dark:text-indigo-300"
+                  className="min-h-11 rounded-lg px-2 text-sm text-primary-ink underline"
                   onClick={() => onSelectMany(open, !all)}
                 >
                   {all ? `Untick all ${c.label.toLowerCase()}` : `Tick all ${c.label.toLowerCase()}`}
@@ -343,7 +343,7 @@ export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
           {[...(snap.children?.pages ?? [])].sort(byPos).map((pg) => {
             const notes = (snap.children?.bubbles ?? []).filter((b) => b.page === pg.k).sort(byPos);
             return (
-              <details key={pg.k} className="rounded-lg bg-gray-50 px-2 py-1 dark:bg-zinc-800/60">
+              <details key={pg.k} className="rounded-lg bg-ground px-2 py-1">
                 <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                   {childText("pages", pg)} <span className="ml-1 font-normal text-muted">({notes.length})</span>
                 </summary>
@@ -369,7 +369,7 @@ export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
               </h4>
               <ul className="max-h-[50dvh] space-y-1 overflow-y-auto text-sm">
                 {list.map((x) => (
-                  <li key={x.k} className="break-words rounded-lg bg-gray-50 px-2 py-1 dark:bg-zinc-800/60">
+                  <li key={x.k} className="break-words rounded-lg bg-ground px-2 py-1">
                     {childText(c.key, x)}
                   </li>
                 ))}

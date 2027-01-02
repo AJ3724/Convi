@@ -96,7 +96,7 @@ export default function BookPage() {
       <main className={pageClass}>
         <PageHeader title="Book not found" back="/notes" />
         <EmptyState
-          icon="📖"
+          icon="notes"
           title="This book doesn't exist or was deleted."
           action={<ButtonLink href="/notes">Back to Notes</ButtonLink>}
         />
@@ -141,7 +141,7 @@ export default function BookPage() {
         <ListSkeleton rows={4} className="h-16" />
       ) : pages.length === 0 ? (
         !q.error && (
-          <EmptyState icon="📄" title="No pages yet">
+          <EmptyState icon="file" title="No pages yet">
             {canWrite ? "Add a page above to start writing." : null}
           </EmptyState>
         )

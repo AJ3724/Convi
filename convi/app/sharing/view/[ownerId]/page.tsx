@@ -19,7 +19,7 @@ export default function ViewOwnerHome() {
           <AppLink
             key={s}
             href={SECTION_PATH[s]}
-            className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-teal-600 px-3 py-3 text-center hover:bg-teal-50 dark:hover:bg-teal-950"
+            className="flex min-h-24 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-primary px-3 py-3 text-center hover:bg-primary-tint"
           >
             <span aria-hidden className="text-3xl">
               {SECTION_ICON[s]}

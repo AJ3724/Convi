@@ -84,7 +84,7 @@ export default function InviteSheet({ open, onClose, onDone }: { open: boolean; 
             onChange={(e) => setEmail(e.target.value)}
           />
         ) : (
-          <p className="text-sm text-amber-700 dark:text-amber-400">Anyone who gets this link can accept it once.</p>
+          <p className="text-sm text-attn">Anyone who gets this link can accept it once.</p>
         )}
         <SelectField label="Link expires" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {EXPIRY_CHOICES.map((x) => (

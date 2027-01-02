@@ -239,13 +239,13 @@ export const STATUS_LABEL: Record<SentStatus, string> = {
   cancelled: "Cancelled",
 };
 
-export const STATUS_TONE: Record<SentStatus, "indigo" | "gray" | "green" | "red" | "amber"> = {
-  pending: "indigo",
-  accepted: "green",
-  partially_accepted: "amber",
-  declined: "red",
-  rejected: "red",
-  withdrawn: "gray",
-  expired: "gray",
-  cancelled: "gray",
+export const STATUS_TONE: Record<SentStatus, "primary" | "neutral" | "attn" | "danger"> = {
+  pending: "attn",
+  accepted: "primary",
+  partially_accepted: "primary",
+  declined: "danger",
+  rejected: "danger",
+  withdrawn: "neutral",
+  expired: "neutral",
+  cancelled: "neutral",
 };
