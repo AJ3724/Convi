@@ -8,12 +8,14 @@ import { checkPassword, generatePassword, MIN_PASSWORD_LENGTH } from "@/lib/auth
 import PageHeader from "@/components/PageHeader";
 import PasswordField from "@/components/PasswordField";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Badge, EmptyState, ErrorText, ListSkeleton, RoleBadge } from "@/components/ui/Display";
-import { SelectField, TextField } from "@/components/ui/Field";
+import { Avatar, Badge, EmptyState, ErrorText, ListSkeleton, RoleBadge, SectionLabel } from "@/components/ui/Display";
+import { Checkbox, SegmentedControl } from "@/components/ui/Controls";
+import { ListRow } from "@/components/ui/List";
+import { SearchField, SelectField, TextField } from "@/components/ui/Field";
 import { Sheet } from "@/components/ui/Sheet";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx, inputClass, pageClass } from "@/components/ui/styles";
+import { cx, pageClass } from "@/components/ui/styles";
 import { copyText } from "@/lib/places";
 
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString() : "never");
@@ -36,18 +38,19 @@ function OnceSecret({ secret, email, onClose }: { secret: string | null; email: 
         </Button>
       }
     >
-      <p className="select-all break-all rounded-xl bg-ground p-4 text-center font-mono text-xl tracking-wide">
+      <p className="select-all break-all rounded-xl border border-line bg-ground p-4 text-center font-mono text-xl tracking-wide text-ink">
         {secret}
       </p>
       <Button
         className="w-full"
+        icon={copied ? "check" : "copy"}
         onClick={async () => {
           if (!secret) return;
           await copyText(secret);
           setCopied(true);
         }}
       >
-        {copied ? "Copied ✓" : "📋 Copy password"}
+        {copied ? "Copied" : "Copy password"}
       </Button>
       <p className="text-sm text-muted">
         Give it to the person privately. They will be asked to choose their own password when they sign in.
@@ -80,16 +83,19 @@ function PasswordChoice({
   error?: string | null;
 }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Password</legend>
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="radio" className="h-5 w-5" checked={mode === "generate"} onChange={() => setMode("generate")} />
-        Generate a temporary password (shown once)
-      </label>
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="radio" className="h-5 w-5" checked={mode === "type"} onChange={() => setMode("type")} />
-        Type a password
-      </label>
+    <fieldset className="space-y-3">
+      <legend className="mb-1 text-sm font-semibold text-ink-2">Password</legend>
+      <SegmentedControl
+        label="Password"
+        mode="radio"
+        value={mode}
+        onChange={setMode}
+        items={[
+          { id: "generate", label: "Generate" },
+          { id: "type", label: "Type one" },
+        ]}
+      />
+      {mode === "generate" && <p className="text-[13px] text-muted">A temporary password is made and shown once.</p>}
       {mode === "type" && (
         <>
           <PasswordField
@@ -100,13 +106,12 @@ function PasswordChoice({
             error={error ?? (value ? checkPassword(value, email) : null)}
             hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
           />
-          <Button onClick={() => setValue(generatePassword())}>🎲 Generate one</Button>
+          <Button icon="refresh" onClick={() => setValue(generatePassword())}>
+            Suggest one
+          </Button>
         </>
       )}
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" className="h-6 w-6" checked={mustChange} onChange={(e) => setMustChange(e.target.checked)} />
-        Require a password change at next login
-      </label>
+      <Checkbox checked={mustChange} onChange={(e) => setMustChange(e.target.checked)} label="Require a password change at next login" />
     </fieldset>
   );
 }
@@ -175,9 +180,14 @@ function CreateSheet({
       onClose={onClose}
       title="Create account"
       footer={
-        <Button type="submit" form="create-account" variant="primary" className="flex-1" loading={busy} loadingText="Creating...">
-          Create account
-        </Button>
+        <>
+          <Button className="flex-1" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="create-account" variant="primary" className="flex-1" loading={busy} loadingText="Creating...">
+            Create account
+          </Button>
+        </>
       }
     >
       <form id="create-account" onSubmit={submit} className="space-y-3" noValidate>
@@ -404,7 +414,7 @@ function AccountSheet({
         </span>
       }
     >
-      <p className="text-sm text-muted">
+      <p className="text-[13px] text-muted">
         Created {day(a.created_at)} · Last sign-in {when(a.last_sign_in_at)}
       </p>
       <ErrorText>{error}</ErrorText>
@@ -414,10 +424,12 @@ function AccountSheet({
           <TextField data-autofocus label="Display name" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField label="Email" type="email" inputMode="email" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} />
           <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => setPanel("main")}>
+              Cancel
+            </Button>
             <Button type="submit" variant="primary" className="flex-1" loading={busy === "edit"}>
               Save
             </Button>
-            <Button onClick={() => setPanel("main")}>Cancel</Button>
           </div>
         </form>
       )}
@@ -433,42 +445,51 @@ function AccountSheet({
             mustChange={mustChange}
             setMustChange={setMustChange}
           />
-          <p className="text-xs text-muted">Existing passwords can&apos;t be seen: they are stored encrypted. You can only set a new one.</p>
+          <p className="text-[13px] text-muted">Existing passwords can&apos;t be seen: they are stored encrypted. You can only set a new one.</p>
           <div className="flex gap-2">
+            <Button className="flex-1" onClick={() => setPanel("main")}>
+              Cancel
+            </Button>
             <Button type="submit" variant="primary" className="flex-1" loading={busy === "password"}>
               Reset password
             </Button>
-            <Button onClick={() => setPanel("main")}>Cancel</Button>
           </div>
         </form>
       )}
 
       {panel === "main" && (
-        <div className="grid gap-2">
+        <div className="space-y-4">
           {!self && (
-            <Button variant="primary" onClick={openAs} loading={busy === "actas"}>
-              👁 Open as this user
+            <Button variant="primary" size="lg" icon="eye" className="w-full" onClick={openAs} loading={busy === "actas"}>
+              Open as this user
             </Button>
           )}
-          <Button onClick={() => setPanel("edit")}>✏️ Edit name or email</Button>
-          {!self && a.role !== "super_admin" && <Button onClick={() => setPanel("password")}>🔑 Reset password</Button>}
-          {self && <ButtonLink href="/account/password">🔑 Change my password</ButtonLink>}
-          {!self &&
-            (a.role === "super_admin" ? (
-              <Button onClick={() => changeRole("user")} loading={busy === "role"}>
-                ⬇ Demote to user
-              </Button>
-            ) : (
-              <Button onClick={() => changeRole("super_admin")} loading={busy === "role"}>
-                ⬆ Make super admin
-              </Button>
-            ))}
-          <a href={`/api/export?user=${a.user_id}`} download className={cx(inputClass, "flex items-center justify-center font-medium")}>
-            ⬇ Export data (ZIP)
-          </a>
-          <Button onClick={() => fileRef.current?.click()} loading={busy === "import"}>
-            ⬆ Import data.json
-          </Button>
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            <ListRow icon="edit" iconTone="neutral" title="Edit name or email" onClick={() => setPanel("edit")} />
+            {!self && a.role !== "super_admin" && (
+              <ListRow icon="key" iconTone="neutral" title="Reset password" onClick={() => setPanel("password")} />
+            )}
+            {self && <ListRow icon="key" iconTone="neutral" title="Change my password" href="/account/password" />}
+            {!self && (
+              <ListRow
+                icon="shield"
+                iconTone="neutral"
+                title={a.role === "super_admin" ? "Demote to user" : "Make super admin"}
+                sub={busy === "role" ? "Working…" : undefined}
+                disabled={busy === "role"}
+                onClick={() => changeRole(a.role === "super_admin" ? "user" : "super_admin")}
+              />
+            )}
+            <ListRow icon="download" iconTone="neutral" title="Export data" sub="ZIP" href={`/api/export?user=${a.user_id}`} download />
+            <ListRow
+              icon="upload"
+              iconTone="neutral"
+              title="Import data.json"
+              sub={busy === "import" ? "Importing…" : "Adds rows, never replaces"}
+              disabled={busy === "import"}
+              onClick={() => fileRef.current?.click()}
+            />
+          </ul>
           <input
             ref={fileRef}
             type="file"
@@ -482,14 +503,16 @@ function AccountSheet({
             }}
           />
           {!self && (
-            <div className="mt-2 grid gap-2 border-t border-divider pt-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-danger">Danger zone</p>
-              <Button variant="danger" onClick={toggleDisabled} loading={busy === "disable"}>
-                {a.disabled ? "✅ Enable account" : "⛔ Disable account"}
-              </Button>
-              <Button variant="dangerSolid" onClick={remove} loading={busy === "delete"}>
-                🗑 Delete account and data
-              </Button>
+            <div className="space-y-2 border-t border-divider pt-4">
+              <p className="px-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-danger">Danger zone</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Button variant="danger" icon={a.disabled ? "check" : "ban"} onClick={toggleDisabled} loading={busy === "disable"}>
+                  {a.disabled ? "Enable account" : "Disable account"}
+                </Button>
+                <Button variant="danger" icon="trash" onClick={remove} loading={busy === "delete"}>
+                  Delete account and data
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -537,28 +560,20 @@ export default function AdminPage() {
     <main className={pageClass}>
       <PageHeader
         title="Admin"
-        back="/dashboard"
+        sub={accounts ? `${accounts.length} account${accounts.length === 1 ? "" : "s"}` : undefined}
         actions={
-          <ButtonLink href="/admin/audit" size="md" aria-label="Audit log">
-            📜 <span className="hidden sm:inline">Audit log</span>
-          </ButtonLink>
+          <>
+            <ButtonLink href="/admin/audit" icon="history" aria-label="Audit log">
+              <span className="hidden sm:inline">Audit log</span>
+            </ButtonLink>
+            <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
+              Create
+            </Button>
+          </>
         }
       />
 
-      <div className="flex gap-2">
-        <TextField
-          label="Search accounts"
-          hideLabel
-          className="min-w-0 flex-1"
-          placeholder="Search name or email"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          type="search"
-        />
-        <Button variant="primary" className="shrink-0" onClick={() => setCreating(true)}>
-          + Create
-        </Button>
-      </div>
+      <SearchField label="Search accounts" placeholder="Search name or email" value={search} onChange={setSearch} />
 
       <ErrorText>{error}</ErrorText>
 
@@ -567,37 +582,42 @@ export default function AdminPage() {
       ) : shown.length === 0 ? (
         <EmptyState
           icon="sharing"
-          title={accounts.length ? "No account matches your search." : "No accounts yet."}
-          action={<Button variant="primary" onClick={() => setCreating(true)}>Create account</Button>}
+          title={accounts.length ? "No account matches your search" : "No accounts yet"}
+          action={
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              Create account
+            </Button>
+          }
         />
       ) : (
-        <ul className="space-y-2">
-          {shown.map((a) => (
-            <li key={a.user_id}>
-              <button
-                type="button"
+        <section className="space-y-2" aria-labelledby="accounts">
+          <SectionLabel id="accounts">Accounts</SectionLabel>
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            {shown.map((a) => (
+              <ListRow
+                key={a.user_id}
+                className={cx(a.disabled && "opacity-70")}
+                icon={<Avatar name={a.display_name || a.email} tone={a.role === "super_admin" ? "primary" : "neutral"} />}
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="min-w-0 break-words">{a.display_name || a.email}</span>
+                    {a.user_id === me && <Badge tone="primary">You</Badge>}
+                    <RoleBadge role={a.role} />
+                    {a.disabled && <Badge tone="danger">Disabled</Badge>}
+                    {a.must_change_password && <Badge tone="attn">Temp password</Badge>}
+                  </span>
+                }
+                sub={
+                  <>
+                    <span className="block break-all">{a.email}</span>
+                    <span className="block">Last sign-in {when(a.last_sign_in_at)}</span>
+                  </>
+                }
                 onClick={() => setOpenId(a.user_id)}
-                className={cx(
-                  cardClass,
-                  "flex w-full flex-col gap-1 p-4 text-left hover:bg-ground ",
-                  a.disabled && "opacity-70"
-                )}
-              >
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{a.display_name || a.email}</span>
-                  {a.user_id === me && <Badge tone="primary">You</Badge>}
-                  <RoleBadge role={a.role} />
-                  {a.disabled ? <Badge tone="danger">Disabled</Badge> : <Badge tone="primary">Active</Badge>}
-                  {a.must_change_password && <Badge tone="attn">Temp password</Badge>}
-                </span>
-                <span className="break-all text-sm text-muted">{a.email}</span>
-                <span className="text-xs text-muted">
-                  Created {day(a.created_at)} · Last sign-in {when(a.last_sign_in_at)}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+              />
+            ))}
+          </ul>
+        </section>
       )}
 
       <CreateSheet
