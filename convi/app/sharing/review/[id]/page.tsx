@@ -5,7 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
 import DiffView, { childText, refTitleFrom, valueText } from "@/components/snr/DiffView";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Badge, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Badge, Banner, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Checkbox } from "@/components/ui/Controls";
+import { IconBadge } from "@/components/ui/Icon";
+import { KIND_ICON_NAME } from "@/components/ui/sectionIcons";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cardClass, cx, pageClass } from "@/components/ui/styles";
@@ -13,7 +16,7 @@ import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { dropMapDraft } from "@/lib/places";
 import { companions, diff, summary, type Change, type Child } from "@/lib/snr/diff";
-import { COLLS, FIELDS, KIND_ICON, KIND_LABEL, isContainer, itemHref } from "@/lib/snr/kinds";
+import { COLLS, FIELDS, KIND_LABEL, isContainer, itemHref } from "@/lib/snr/kinds";
 import { UUID_RE } from "@/lib/sharing/kinds";
 import { STATUS_LABEL, STATUS_TONE, clearSnrCache, daysLeft, snr, type Review } from "@/lib/snr/client";
 
@@ -28,7 +31,7 @@ function changeLine(r: Review, c: Change): string {
   return `${c.type === "added" ? "Add" : c.type === "removed" ? "Remove" : "Change"} ${one}: ${text}`;
 }
 
-// What a removal deletes in my item, by name ("📍 Mill · Halba, Akkar", "📄 Day 1 (and its 3 notes)")
+// What a removal deletes in my item, by name ("Mill · Halba, Akkar", "Day 1 (and its 3 notes)")
 function deletionLine(r: Review, c: Change): string {
   const mine = (c.mine ?? c.base) as Child;
   if (c.coll === "pages" && r.current) {
@@ -38,6 +41,13 @@ function deletionLine(r: Review, c: Change): string {
   if (c.coll === "bubbles") return `${childText("bubbles", mine)} (on “${refTitleFrom([r.current, r.base])("pages", mine.page)}”)`;
   return childText(c.coll ?? "", mine);
 }
+
+// The changes of a proposal (the single-locations list and district folders keep their name: a rename isn't offered)
+const changesOf = (r: Review) =>
+  diff(r.kind, r.base, r.proposed, r.incoming ? r.current : null).filter((c) => !(r.scope && r.incoming && c.id === "f:name"));
+
+// Ticked at the start: every change except removals, which are only taken when ticked on purpose
+const defaultPick = (r: Review) => new Set(changesOf(r).filter((c) => !c.already && c.type !== "removed").map((c) => c.id));
 
 // The review screen: every change of a proposal next to my version, with checkboxes
 export default function ReviewPage() {
@@ -62,7 +72,7 @@ export default function ReviewPage() {
     setLoaded(true);
     if (res.error) return setError(res.error);
     setR(res.data);
-    setSelected(new Set());
+    setSelected(res.data ? defaultPick(res.data) : new Set());
   }, [id]);
 
   useEffect(() => {
@@ -71,19 +81,11 @@ export default function ReviewPage() {
     load();
   }, [load, me.status, me.acting]);
 
-  // the single-locations list and district folders keep their name: a rename isn't offered
-  const changes = useMemo(
-    () =>
-      r
-        ? diff(r.kind, r.base, r.proposed, r.incoming ? r.current : null).filter(
-            (c) => !(r.scope && r.incoming && c.id === "f:name")
-          )
-        : [],
-    [r]
-  );
+  const changes = useMemo(() => (r ? changesOf(r) : []), [r]);
   const together = useMemo(() => (r ? companions(r.kind, changes) : new Map<string, string[]>()), [r, changes]);
   const open = r?.status === "pending" && r.incoming && !r.paused && !!r.current;
   const actionable = changes.filter((c) => !c.already);
+  const picked = actionable.filter((c) => selected.has(c.id)).length;
   const conflicts = changes.filter((c) => c.conflict).length;
   const touchesReminders =
     (r?.kind === "page" || r?.kind === "book") &&
@@ -217,46 +219,47 @@ export default function ReviewPage() {
     return (
       <main className={pageClass}>
         <PageHeader title="Review changes" back="/sharing" />
-        <EmptyState icon="lock" title="Not available in “Open as user”.">Changes are reviewed by the account&apos;s owner only.</EmptyState>
+        <EmptyState icon="lock" title="Not available in “Open as user”">Changes are reviewed by the account&apos;s owner only.</EmptyState>
       </main>
     );
   }
 
   return (
     <main className={pageClass}>
-      <PageHeader title="✏️ Review changes" back="/sharing?tab=received" />
-      {!loaded && <ListSkeleton rows={3} className="h-24" />}
+      <PageHeader title="Review changes" back="/sharing?tab=received" />
+      {!loaded && <ListSkeleton rows={3} />}
       {error && <ErrorText>{error}</ErrorText>}
-      {loaded && !error && !r && (
-        <EmptyState icon="search" title="This proposal doesn't exist or isn't yours to see." />
-      )}
+      {loaded && !error && !r && <EmptyState icon="search" title="This proposal doesn't exist or isn't yours to see" />}
 
       {r && (
         <>
-          <section className={cx(cardClass, "space-y-2 border-primary-tint bg-primary-tint/60 p-3  ")}>
-            <p>
-              {r.incoming ? (
-                <>
-                  <strong>{r.from_name}</strong> sent changes to your {KIND_LABEL[r.kind].toLowerCase()}
-                </>
-              ) : (
-                <>
-                  Your changes to <strong>{r.to_name}</strong>&apos;s {KIND_LABEL[r.kind].toLowerCase()}
-                </>
-              )}{" "}
-              <strong>
-                {KIND_ICON[r.kind]} {title}
-              </strong>
-            </p>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <section className={cx(cardClass, "space-y-3 p-4")} aria-label="Summary">
+            <div className="flex items-start gap-3">
+              <IconBadge name={KIND_ICON_NAME[r.kind]} />
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-[17px] font-semibold text-ink">{title}</p>
+                <p className="text-[13px] text-muted">
+                  {r.incoming ? (
+                    <>
+                      {r.from_name} sent changes to your {KIND_LABEL[r.kind].toLowerCase()}
+                    </>
+                  ) : (
+                    <>
+                      Your changes to {r.to_name}&apos;s {KIND_LABEL[r.kind].toLowerCase()}
+                    </>
+                  )}
+                </p>
+              </div>
               <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
-              <span>{new Date(r.created_at).toLocaleString()}</span>
-              {r.status === "pending" && <span>· {daysLeft(r.expires_at)}</span>}
             </div>
-            <p className="font-medium">{summary(r.kind, changes)}</p>
-            {r.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-surface p-2 text-sm">“{r.note}”</p>}
+            <p className="text-[15px] font-semibold text-ink-2">{summary(r.kind, changes)}</p>
+            <p className="text-[13px] text-muted">
+              {new Date(r.created_at).toLocaleString()}
+              {r.status === "pending" && <> · {daysLeft(r.expires_at)}</>}
+            </p>
+            {r.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">“{r.note}”</p>}
             {r.decision_note && (
-              <p className="whitespace-pre-wrap break-words text-sm">
+              <p className="whitespace-pre-wrap break-words text-sm text-ink-2">
                 {r.status === "rejected" ? "Reason: " : ""}
                 {r.decision_note}
               </p>
@@ -264,27 +267,28 @@ export default function ReviewPage() {
           </section>
 
           {r.paused && r.status === "pending" && (
-            <p className="rounded-xl bg-ground p-3 text-sm">
-              This is paused: {r.from_name}&apos;s account isn&apos;t available right now.
-            </p>
+            <Banner tone="info">This is paused: {r.from_name}&apos;s account isn&apos;t available right now.</Banner>
           )}
 
           {open && r.conflict && (
-            <p role="alert" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
-              ⚠️ Your {KIND_LABEL[r.kind].toLowerCase()} changed since these changes were made. Changes marked with ⚠️ touch something you changed too; each
-              shows the version they started from, yours now, and theirs. You can still choose what to take.
-            </p>
+            <Banner tone="attn">
+              Your {KIND_LABEL[r.kind].toLowerCase()} changed since these changes were made. Changes marked with a warning touch
+              something you changed too; each shows the version they started from, yours now, and theirs. You can still choose
+              what to take.
+            </Banner>
           )}
 
           {open && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => setSelected(new Set(actionable.map((c) => c.id)))}>Select all</Button>
-              <Button onClick={() => setSelected(new Set())} disabled={selected.size === 0}>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="min-w-0 flex-1 px-1 text-sm text-muted">
+                {picked} of {actionable.length} ticked · removals are not ticked unless you tick them
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set(actionable.map((c) => c.id)))}>
+                Tick all
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())} disabled={selected.size === 0}>
                 Clear
               </Button>
-              <span className="text-sm text-muted">
-                {selected.size} of {actionable.length} selected
-              </span>
             </div>
           )}
 
@@ -306,23 +310,29 @@ export default function ReviewPage() {
           />
 
           {open && touchesReminders && (
-            <label className="flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="h-5 w-5 accent-primary" checked={arm} onChange={(e) => setArm(e.target.checked)} />
-              <span>Turn on new or moved reminders for me (otherwise they stay off)</span>
-            </label>
+            <Checkbox
+              checked={arm}
+              onChange={(e) => setArm(e.target.checked)}
+              label="Turn on new or moved reminders for me"
+              sub="Otherwise they stay off."
+            />
           )}
 
           {open && (
-            <div className="sticky bottom-0 -mx-4 space-y-2 border-t border-divider bg-surface/95 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Button variant="primary" size="lg" onClick={() => apply("all")} loading={busy === "all"} disabled={!!busy}>
-                  Accept all
+            <div className="sticky bottom-[var(--nav-h)] z-10 -mx-4 border-t border-line bg-surface px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:mx-0 sm:rounded-2xl sm:border lg:bottom-4">
+              <div className="flex gap-2">
+                <Button size="lg" className="shrink-0" onClick={reject} loading={busy === "reject"} disabled={!!busy}>
+                  Reject all
                 </Button>
-                <Button size="lg" onClick={() => apply("selected")} loading={busy === "selected"} disabled={!!busy || selected.size === 0}>
-                  Accept selected ({selected.size})
-                </Button>
-                <Button variant="danger" size="lg" onClick={reject} loading={busy === "reject"} disabled={!!busy}>
-                  Reject
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="min-w-0 flex-1"
+                  onClick={() => apply(picked === actionable.length ? "all" : "selected")}
+                  loading={busy === "all" || busy === "selected"}
+                  disabled={!!busy || picked === 0}
+                >
+                  Accept {picked} of {actionable.length} change{actionable.length === 1 ? "" : "s"}
                 </Button>
               </div>
             </div>

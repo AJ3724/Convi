@@ -45,7 +45,7 @@ export function LinkMarker({ states, id }: { states: ItemStates; id: string }) {
   );
 }
 
-// "📨 Send copies…" for a whole list: tick the items to send
+// "Send copies" for a whole list: tick the items to send
 export function SendManyButton({ states, choices }: { states: ItemStates; choices: SendItem[] }) {
   const [open, setOpen] = useState(false);
   if (!states.enabled || choices.length === 0) return null;

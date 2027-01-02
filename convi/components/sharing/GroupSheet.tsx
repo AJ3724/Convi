@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
-import { Badge, ErrorText } from "@/components/ui/Display";
+import { Avatar, Badge, ErrorText } from "@/components/ui/Display";
+import { ListGroup, ListRow } from "@/components/ui/List";
+import { OverflowMenu, type MenuItem } from "@/components/ui/Controls";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cardClass, cx } from "@/components/ui/styles";
@@ -160,60 +162,37 @@ export default function GroupSheet({
       <Sheet
         open={!link}
         onClose={onClose}
-        title={`👥 ${group.name}`}
+        title={group.name}
         description={`${count} member${count === 1 ? "" : "s"} · you are ${ROLE_LABEL[group.my_role].toLowerCase()}`}
       >
-        <section className="space-y-2">
-          <h3 className="font-semibold">Members</h3>
-          <ul className="space-y-2">
-            {roster.map((m) => {
-              const self = m.member_id === me.id;
-              const canRemove = !self && m.role !== "owner" && (isOwner || (group.my_role === "admin" && m.role === "member"));
-              return (
-                <li key={m.member_id} className={cx(cardClass, "space-y-2 p-3")}>
-                  <div className="flex items-center gap-2">
-                    <p className="min-w-0 flex-1 truncate font-medium">
-                      {m.name}
-                    </p>
-                    <Badge tone={m.role === "owner" ? "primary" : m.role === "admin" ? "attn" : "neutral"}>{ROLE_LABEL[m.role]}</Badge>
-                  </div>
-                  {(isOwner && !self) || canRemove ? (
-                    <div className="flex flex-wrap gap-2">
-                      {isOwner && !self && m.role === "member" && (
-                        <Button onClick={() => setRole(m, "admin")} loading={busy === `role:${m.member_id}`}>
-                          Make group admin
-                        </Button>
-                      )}
-                      {isOwner && !self && m.role === "admin" && (
-                        <Button onClick={() => setRole(m, "member")} loading={busy === `role:${m.member_id}`}>
-                          Make member
-                        </Button>
-                      )}
-                      {isOwner && !self && (
-                        <Button onClick={() => transfer(m)} loading={busy === `own:${m.member_id}`}>
-                          Make owner
-                        </Button>
-                      )}
-                      {canRemove && (
-                        <Button variant="danger" onClick={() => remove(m)} loading={busy === `rm:${m.member_id}`}>
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          <p className="text-xs text-muted">
-            Members see each other&apos;s names only. Group admins can invite and remove members. Joining shows nothing by
-            itself: each member chooses in My access settings what the others may see.
-          </p>
-        </section>
+        <ListGroup label={`Members · ${count}`}>
+          {roster.map((m) => {
+            const self = m.member_id === me.id;
+            const canRemove = !self && m.role !== "owner" && (isOwner || (group.my_role === "admin" && m.role === "member"));
+            const items: MenuItem[] = [
+              { label: "Make group admin", icon: "shield", onClick: () => setRole(m, "admin"), hidden: !(isOwner && !self && m.role === "member") },
+              { label: "Make member", icon: "user", onClick: () => setRole(m, "member"), hidden: !(isOwner && !self && m.role === "admin") },
+              { label: "Make owner", icon: "key", onClick: () => transfer(m), hidden: !(isOwner && !self) },
+              { label: "Remove from group", icon: "trash", danger: true, onClick: () => remove(m), hidden: !canRemove },
+            ];
+            const working = busy === `role:${m.member_id}` || busy === `own:${m.member_id}` || busy === `rm:${m.member_id}`;
+            return (
+              <ListRow
+                key={m.member_id}
+                icon={<Avatar name={m.name} size={32} tone={self ? "primary" : "neutral"} />}
+                title={self ? `${m.name} (you)` : m.name}
+                sub={working ? "Working..." : undefined}
+                value={<Badge tone={m.role === "owner" ? "primary" : "neutral"}>{ROLE_LABEL[m.role]}</Badge>}
+                trailing={<OverflowMenu label={`Actions for ${m.name}`} title={m.name} items={items} />}
+              />
+            );
+          })}
+        </ListGroup>
+        <p className="px-1 text-[13px] text-muted">Members see each other&apos;s names only. Each member chooses in My access what others may see.</p>
 
         {canInvite && (
-          <section className={cx(cardClass, "space-y-3 p-3")}>
-            <h3 className="font-semibold">Invite people</h3>
+          <section className={cx(cardClass, "space-y-4 p-4")}>
+            <h3 className="text-[16px] font-semibold text-ink">Invite people</h3>
             <SelectField label="How many people can use the link" value={uses} onChange={(e) => setUses(Number(e.target.value))}>
               {USES.map((u) => (
                 <option key={u.v} value={u.v}>
@@ -237,19 +216,21 @@ export default function GroupSheet({
               onChange={(e) => setEmail(e.target.value)}
               hint="Leave empty for a link anyone can use, up to the number above."
             />
-            <Button variant="primary" className="w-full" onClick={invite} loading={busy === "invite"} loadingText="Creating...">
-              🔗 Create invitation link
+            <Button variant="primary" icon="link" className="w-full" onClick={invite} loading={busy === "invite"} loadingText="Creating...">
+              Create invitation link
             </Button>
 
             {pending.length > 0 && (
-              <ul className="space-y-2">
+              <ul role="list" className="divide-y divide-divider rounded-xl border border-line">
                 {pending.map((i) => (
-                  <li key={i.invitation_id} className="flex items-center gap-2 text-sm">
+                  <li key={i.invitation_id} className="flex items-center gap-2 py-2 pr-2 pl-3.5 text-sm">
                     <span className="min-w-0 flex-1">
-                      {i.locked_email ? `For ${i.locked_email}` : "Open link"} · {i.use_count}/{i.max_uses ?? "∞"} used · until{" "}
-                      {new Date(i.expires_at).toLocaleDateString()}
+                      <span className="block font-semibold text-ink">{i.locked_email ? `For ${i.locked_email}` : "Open link"}</span>
+                      <span className="block text-[13px] text-muted">
+                        {i.use_count}/{i.max_uses ?? "∞"} used · until {new Date(i.expires_at).toLocaleDateString()}
+                      </span>
                     </span>
-                    <Button variant="danger" onClick={() => revokeLink(i)} loading={busy === `inv:${i.invitation_id}`}>
+                    <Button size="sm" variant="danger" onClick={() => revokeLink(i)} loading={busy === `inv:${i.invitation_id}`}>
                       Revoke
                     </Button>
                   </li>
@@ -261,24 +242,24 @@ export default function GroupSheet({
 
         <ErrorText>{error}</ErrorText>
 
-        <section className="flex flex-wrap gap-2">
+        <section className="flex flex-wrap gap-2 border-t border-divider pt-4">
           {isOwner && (
-            <Button onClick={rename} loading={busy === "rename"}>
+            <Button icon="edit" onClick={rename} loading={busy === "rename"}>
               Rename
             </Button>
           )}
           {isOwner ? (
-            <Button variant="danger" onClick={del} loading={busy === "delete"}>
+            <Button variant="danger" icon="trash" onClick={del} loading={busy === "delete"}>
               Delete group
             </Button>
           ) : (
-            <Button variant="danger" onClick={leave} loading={busy === "leave"}>
+            <Button variant="danger" icon="logout" onClick={leave} loading={busy === "leave"}>
               Leave group
             </Button>
           )}
         </section>
         {isOwner && (
-          <p className="text-xs text-muted">To leave a group you own, make another member the owner first, or delete it.</p>
+          <p className="text-[13px] text-muted">To leave a group you own, make another member the owner first, or delete it.</p>
         )}
       </Sheet>
       <InviteLinkSheet url={link} what={`join the group "${group.name}"`} onClose={() => setLink(null)} />

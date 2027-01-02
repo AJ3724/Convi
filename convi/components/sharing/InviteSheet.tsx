@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
-import { ErrorText } from "@/components/ui/Display";
+import { Banner, ErrorText } from "@/components/ui/Display";
+import { Checkbox } from "@/components/ui/Controls";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { api } from "@/lib/api";
 import { EXPIRY_CHOICES, SECTION_LABEL, SENSITIVE_SECTIONS, SENSITIVE_WARNING, type Section } from "@/lib/sharing/kinds";
@@ -55,25 +56,18 @@ export default function InviteSheet({ open, onClose, onDone }: { open: boolean; 
         open={open && !link}
         onClose={onClose}
         title="Invite a person"
-        description="Choose what they can open once they accept. Everything else stays private. You can change it later."
+        description="What they can open once they accept. You can change it later."
       >
         <SectionSwitches label="What they can see of mine" value={sections} onToggle={toggle} />
-        {sections.length === 0 && (
-          <p className="text-xs text-muted">All off: you&apos;ll be connected, and can turn sections on later.</p>
-        )}
+        {sections.length === 0 && <p className="px-1 text-[13px] text-muted">All off: you&apos;ll be connected and can turn sections on later.</p>}
 
-        <label className="flex min-h-11 items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={allowCopy} onChange={(e) => setAllowCopy(e.target.checked)} />
-          <span>
-            Let them copy into their own account
-            <span className="block text-xs text-muted">Folders, maps, hot locations and notes. Never contacts or emails.</span>
-          </span>
-        </label>
-
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="h-6 w-6" checked={lock} onChange={(e) => setLock(e.target.checked)} />
-          Only this account can use the link (recommended)
-        </label>
+        <Checkbox
+          checked={allowCopy}
+          onChange={(e) => setAllowCopy(e.target.checked)}
+          label="Let them copy into their own account"
+          sub="Folders, maps, hot locations and notes. Never contacts or emails."
+        />
+        <Checkbox checked={lock} onChange={(e) => setLock(e.target.checked)} label="Only this account can use the link" sub="Recommended" />
         {lock ? (
           <TextField
             label="Their account email"
@@ -84,7 +78,7 @@ export default function InviteSheet({ open, onClose, onDone }: { open: boolean; 
             onChange={(e) => setEmail(e.target.value)}
           />
         ) : (
-          <p className="text-sm text-attn">Anyone who gets this link can accept it once.</p>
+          <Banner tone="attn">Anyone who gets this link can accept it once.</Banner>
         )}
         <SelectField label="Link expires" value={days} onChange={(e) => setDays(Number(e.target.value))}>
           {EXPIRY_CHOICES.map((x) => (
@@ -95,8 +89,8 @@ export default function InviteSheet({ open, onClose, onDone }: { open: boolean; 
         </SelectField>
 
         <ErrorText>{error}</ErrorText>
-        <Button variant="primary" size="lg" className="w-full" onClick={submit} loading={busy} loadingText="Working...">
-          🔗 Create invitation link
+        <Button variant="primary" size="lg" icon="link" className="w-full" onClick={submit} loading={busy} loadingText="Working...">
+          Create invitation link
         </Button>
       </Sheet>
       <InviteLinkSheet

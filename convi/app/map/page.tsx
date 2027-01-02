@@ -252,7 +252,7 @@ export default function MapBuilderPage() {
         city: p.city,
         lat: p.latitude,
         lng: p.longitude,
-        source: p.folder_id ? `📁 ${folder?.name ?? "Folder"}` : `📍 ${SINGLE_LABEL}`,
+        source: p.folder_id ? folder?.name ?? "Folder" : SINGLE_LABEL,
       });
     }
     const allHot = (hl.data ?? []) as unknown as HotRow[];
@@ -274,7 +274,7 @@ export default function MapBuilderPage() {
         city: h.city,
         lat: h.latitude,
         lng: h.longitude,
-        source: "🔥 Hot location",
+        source: "Hot location",
       });
     }
     setItems(out);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -9,7 +9,6 @@ import { useMe } from "@/lib/me";
 import { clearQueryCache } from "@/lib/useCachedQuery";
 import { ViewingContext, type Viewing } from "@/lib/viewing";
 import {
-  SECTION_ICON,
   SECTION_LABEL,
   SHARING_MIGRATION_MSG,
   VIEW_PREFIX,
@@ -20,7 +19,10 @@ import {
 import PageHeader from "@/components/PageHeader";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
-import { pageClass } from "@/components/ui/styles";
+import { Icon } from "@/components/ui/Icon";
+import { SECTION_ICON_NAME } from "@/components/ui/sectionIcons";
+import { useBannerHeight } from "@/lib/bannerHeight";
+import { cx, pageClass } from "@/components/ui/styles";
 
 type Access = { owner_name: string | null; sections: string[]; copy_sections: string[] };
 
@@ -89,10 +91,10 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
     if (access !== null && !allowed) clearQueryCache(`view:${ownerId}:`);
   }, [allowed, access, ownerId]);
 
-  // tab title: 👁 Anthony · Folders
+  // tab title: Viewing Anthony · Folders
   useEffect(() => {
     if (!allowed) return;
-    const title = `👁 ${ownerName} · ${section ? SECTION_LABEL[section] : "Shared with me"} — Convi`;
+    const title = `Viewing ${ownerName} · ${section ? SECTION_LABEL[section] : "Shared with me"} — Convi`;
     document.title = title;
     const raf = requestAnimationFrame(() => (document.title = title));
     return () => {
@@ -118,7 +120,7 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
     return (
       <main className={pageClass}>
         <PageHeader title="Not available" back="/admin" />
-        <EmptyState icon="lock" title="Shared screens can't be opened while you're opening another account." />
+        <EmptyState icon="lock" title="Shared screens can't be opened while you're opening another account" />
       </main>
     );
   }
@@ -133,7 +135,7 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
   if (!access || self) {
     return (
       <main className={pageClass}>
-        <PageHeader title="…" back="/sharing" />
+        <PageHeader title="Shared with me" back="/sharing" />
         <ListSkeleton rows={4} />
       </main>
     );
@@ -145,28 +147,8 @@ export default function ViewingShell({ ownerId, children }: { ownerId: string; c
   return (
     <ViewingContext.Provider value={value}>
       {/* a teal frame around the whole screen: this is not my data */}
-      <div aria-hidden className="pointer-events-none fixed inset-0 z-50 border-4 border-primary" />
-      <div role="status" className="bg-primary-ink px-4 py-2 text-sm text-white sm:px-6">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2">
-          <span className="min-w-0 flex-1">
-            <span aria-hidden>👁 </span>Viewing <strong className="break-words">{ownerName}</strong>&apos;s{" "}
-            {section ? SECTION_LABEL[section] : "screens"}, read-only
-          </span>
-          <Link
-            href="/sharing"
-            className="inline-flex min-h-11 items-center rounded-lg bg-surface px-3 font-semibold text-primary-ink hover:bg-primary-tint"
-          >
-            ← My account
-          </Link>
-        </div>
-        {sections.length > 1 && (
-          <nav aria-label={`${ownerName}'s sections`} className="mx-auto mt-1 flex max-w-3xl gap-2 overflow-x-auto pb-1">
-            {sections.map((s) => (
-              <SectionChip key={s} ownerId={ownerId} s={s} active={s === section} />
-            ))}
-          </nav>
-        )}
-      </div>
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-50 border-[3px] border-primary" />
+      <ViewingBanner ownerId={ownerId} ownerName={ownerName} section={section} sections={sections} />
       {children}
     </ViewingContext.Provider>
   );
@@ -181,16 +163,63 @@ const SECTION_HOME: Record<Section, string> = {
   contacts: "/contacts",
 };
 
+// Teal-outlined and calm, so it never looks like the strong red "Open as user" banner
+function ViewingBanner({
+  ownerId,
+  ownerName,
+  section,
+  sections,
+}: {
+  ownerId: string;
+  ownerName: string;
+  section: Section | null;
+  sections: Section[];
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useBannerHeight(ref);
+  return (
+    <div
+      ref={ref}
+      role="status"
+      className="sticky top-0 z-40 border-b-2 border-primary bg-surface px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6"
+    >
+      <div className="mx-auto flex max-w-3xl items-center gap-3">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-tint text-primary-ink">
+          <Icon name="eye" size={18} />
+        </span>
+        <p className="min-w-0 flex-1 text-sm text-ink">
+          Viewing <strong className="break-words font-semibold">{ownerName}</strong>&apos;s{" "}
+          {section ? SECTION_LABEL[section] : "screens"} <span className="text-muted">· read-only</span>
+        </p>
+        <Link
+          href="/sharing"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-primary px-3 text-sm font-semibold text-primary-ink hover:bg-primary-tint"
+        >
+          Back to my data
+        </Link>
+      </div>
+      {sections.length > 1 && (
+        <nav aria-label={`${ownerName}'s sections`} className="mx-auto mt-1 flex max-w-3xl gap-2 overflow-x-auto">
+          {sections.map((s) => (
+            <SectionChip key={s} ownerId={ownerId} s={s} active={s === section} />
+          ))}
+        </nav>
+      )}
+    </div>
+  );
+}
+
 function SectionChip({ ownerId, s, active }: { ownerId: string; s: Section; active: boolean }) {
   return (
     <Link
       href={`${VIEW_PREFIX}/${ownerId}${SECTION_HOME[s]}`}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-sm ${
-        active ? "bg-surface font-semibold text-primary-ink" : "bg-primary-ink/60 text-white hover:bg-primary-ink"
-      }`}
+      className={cx(
+        "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm",
+        active ? "border-primary bg-primary-tint font-semibold text-primary-ink" : "border-line bg-surface text-ink-2 hover:bg-ground"
+      )}
     >
-      <span aria-hidden>{SECTION_ICON[s]}</span>
+      <Icon name={SECTION_ICON_NAME[s]} size={16} />
       {SECTION_LABEL[s]}
     </Link>
   );

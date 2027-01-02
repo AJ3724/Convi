@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { Badge, EmptyState, ListSkeleton } from "@/components/ui/Display";
+import { Avatar, Badge, Banner, EmptyState, ListSkeleton, SectionLabel } from "@/components/ui/Display";
+import { SwitchRow } from "@/components/ui/Controls";
+import { ListRow } from "@/components/ui/List";
+import { IconBadge } from "@/components/ui/Icon";
+import { KIND_ICON_NAME } from "@/components/ui/sectionIcons";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass, cx } from "@/components/ui/styles";
+import { cardClass, cx, inputClass } from "@/components/ui/styles";
 import ChangesSheet from "@/components/snr/ChangesSheet";
 import { linkText } from "@/components/snr/SnrItemBar";
 import { api } from "@/lib/api";
@@ -22,7 +26,7 @@ import {
   type SentItem,
   type SnrOverview,
 } from "@/lib/snr/client";
-import { KIND_ICON, KIND_LABEL, itemHref } from "@/lib/snr/kinds";
+import { KIND_LABEL, itemHref } from "@/lib/snr/kinds";
 
 export type SnrView = "received" | "sent" | "linked" | "settings";
 
@@ -43,46 +47,6 @@ export function snrCounts(d: SnrOverview | null | undefined) {
     sent: d?.sent.filter((s) => s.unseen).length ?? 0,
     linked: d?.links.length ?? 0,
   };
-}
-
-// One on/off setting (indigo, so it doesn't look like the teal live-access switches)
-function Toggle({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="flex min-h-11 w-full items-center gap-3 rounded-lg py-2 text-left disabled:opacity-50"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block">{label}</span>
-        {hint && <span className="block text-xs text-muted">{hint}</span>}
-      </span>
-      <span
-        aria-hidden
-        className={cx(
-          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors",
-          checked ? "bg-primary" : "bg-line "
-        )}
-      >
-        <span className={cx("inline-block h-5 w-5 rounded-full bg-surface  transition-transform", checked ? "translate-x-6" : "translate-x-1")} />
-      </span>
-    </button>
-  );
 }
 
 const when = (at: string) => new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
@@ -154,37 +118,38 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
   }
 
   if (q.error) {
-    return (
-      <p role="alert" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
-        {isSnrMigrationMsg(q.error) ? q.error : `Could not load your copies: ${q.error}`}
-      </p>
-    );
+    return <Banner tone="attn">{isSnrMigrationMsg(q.error) ? q.error : `Could not load your copies: ${q.error}`}</Banner>;
   }
-  if (!d) return <ListSkeleton rows={3} className="h-16" />;
+  if (!d) return <ListSkeleton rows={3} />;
+
+  const quote = (text: string) => (
+    <p className="whitespace-pre-wrap break-words rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">“{text}”</p>
+  );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {sub === "received" && (
-        <div className="space-y-4">
+        <>
           <section className="space-y-2" aria-labelledby="snr-changes">
-            <h3 id="snr-changes" className="font-semibold">Changes to review</h3>
+            <SectionLabel id="snr-changes">Changes to review</SectionLabel>
             {d.proposals.length === 0 ? (
-              <p className="text-sm text-muted">No changes waiting for your review.</p>
+              <p className="px-1 text-sm text-muted">No changes waiting for your review.</p>
             ) : (
-              <ul className="space-y-2">
+              <ul role="list" className="space-y-2">
                 {d.proposals.map((p) => (
-                  <li key={p.id} className={cx(cardClass, "space-y-2 border-attn p-3 ")}>
-                    <p>
-                      <strong>{p.from_name}</strong> sent changes to your {KIND_LABEL[p.kind].toLowerCase()}{" "}
-                      <strong>
-                        {KIND_ICON[p.kind]} {p.title}
-                      </strong>
-                      {p.muted && <> <Badge>muted</Badge></>}
-                    </p>
-                    {p.note && <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">“{p.note}”</p>}
-                    <p className="text-xs text-muted">
-                      {when(p.created_at)} · {daysLeft(p.expires_at)}
-                    </p>
+                  <li key={p.id} className="space-y-3 rounded-2xl border border-attn-line bg-surface p-4">
+                    <div className="flex items-start gap-3">
+                      <IconBadge name={KIND_ICON_NAME[p.kind]} tone="attn" />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-[15px] font-semibold text-ink">{p.title}</p>
+                        <p className="text-[13px] text-muted">
+                          {p.from_name} sent changes to your {KIND_LABEL[p.kind].toLowerCase()} · {when(p.created_at)} ·{" "}
+                          {daysLeft(p.expires_at)}
+                        </p>
+                      </div>
+                      {p.muted && <Badge>muted</Badge>}
+                    </div>
+                    {p.note && quote(p.note)}
                     <ButtonLink variant="primary" className="w-full" href={`/sharing/review/${p.id}`}>
                       Review changes
                     </ButtonLink>
@@ -195,27 +160,26 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
           </section>
 
           <section className="space-y-2" aria-labelledby="snr-received">
-            <h3 id="snr-received" className="font-semibold">Copies sent to you</h3>
+            <SectionLabel id="snr-received">Copies sent to you</SectionLabel>
             {d.received.length === 0 ? (
-              <EmptyState icon="inbox" title="Nothing waiting.">
-                When someone you&apos;re connected with sends you a copy (a folder, a notes book, a map…), it shows here. You
-                choose whether to keep it.
+              <EmptyState icon="inbox" title="Nothing waiting">
+                When someone sends you a copy of a folder, notes book or map, it shows here. You choose whether to keep it.
               </EmptyState>
             ) : (
-              <ul className="space-y-2">
+              <ul role="list" className="space-y-2">
                 {d.received.map((t) => (
-                  <li key={t.id} className={cx(cardClass, "space-y-2 p-3")}>
-                    <p>
-                      <strong>{t.from_name}</strong> sent you {KIND_LABEL[t.kind].toLowerCase()}{" "}
-                      <strong>
-                        {KIND_ICON[t.kind]} {t.title}
-                      </strong>
-                      {t.muted && <> <Badge>muted</Badge></>}
-                    </p>
-                    {t.message && <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">“{t.message}”</p>}
-                    <p className="text-xs text-muted">
-                      {when(t.created_at)} · {daysLeft(t.expires_at)}
-                    </p>
+                  <li key={t.id} className={cx(cardClass, "space-y-3 p-4")}>
+                    <div className="flex items-start gap-3">
+                      <IconBadge name={KIND_ICON_NAME[t.kind]} />
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words text-[15px] font-semibold text-ink">{t.title}</p>
+                        <p className="text-[13px] text-muted">
+                          {KIND_LABEL[t.kind]} from {t.from_name} · {when(t.created_at)} · {daysLeft(t.expires_at)}
+                        </p>
+                      </div>
+                      {t.muted && <Badge>muted</Badge>}
+                    </div>
+                    {t.message && quote(t.message)}
                     <ButtonLink variant="primary" className="w-full" href={`/sharing/received/${t.id}`}>
                       Preview and decide
                     </ButtonLink>
@@ -224,48 +188,50 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
               </ul>
             )}
           </section>
-        </div>
+        </>
       )}
 
       {sub === "sent" && (
-        <section className="space-y-2" aria-label="Sent">
+        <section aria-label="Sent">
           {d.sent.length === 0 ? (
-            <EmptyState icon="send" title="You haven't sent anything yet.">
-              Use “📤 Share with a person” above and choose “Send a copy”, or “📨 Send a copy” on a folder, notes book or
-              saved map.
+            <EmptyState icon="send" title="You haven't sent anything yet">
+              Use Share above and choose “Send a copy they can edit”, or “Send a copy” on a folder, notes book or saved map.
             </EmptyState>
           ) : (
-            <ul className="space-y-2">
+            <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
               {d.sent.map((s) => (
-                <li key={`${s.type}:${s.id}`} className={cx(cardClass, "space-y-2 p-3", s.unseen && "border-primary")}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">
-                        {KIND_ICON[s.kind]} {s.title}
-                      </span>
-                      <span className="block text-xs text-muted">
+                <li key={`${s.type}:${s.id}`} className={cx("space-y-2 px-4 py-3", s.unseen && "bg-primary-tint/50")}>
+                  <div className="flex items-start gap-3">
+                    <IconBadge name={KIND_ICON_NAME[s.kind]} tone="neutral" />
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-[15px] font-semibold text-ink">{s.title}</p>
+                      <p className="text-[13px] text-muted">
                         {s.type === "transfer" ? "Copy" : "Changes"} to {s.to_name} · {when(s.created_at)}
                         {s.status === "pending" ? ` · ${daysLeft(s.expires_at)}` : ""}
-                      </span>
-                    </span>
+                      </p>
+                    </div>
                     <Badge tone={STATUS_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
                   </div>
                   {s.decision_note && (
-                    <p className="whitespace-pre-wrap break-words rounded-lg bg-ground p-2 text-sm">
+                    <p className="whitespace-pre-wrap break-words rounded-lg bg-ground px-3 py-2 text-sm text-ink-2">
                       {s.status === "rejected" ? "Reason: " : ""}
                       {s.decision_note}
                     </p>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    {s.type === "proposal" && (
-                      <ButtonLink href={`/sharing/review/${s.id}`}>View</ButtonLink>
-                    )}
-                    {s.status === "pending" && (
-                      <Button variant="danger" onClick={() => withdraw(s)} loading={busy === s.id}>
-                        Withdraw
-                      </Button>
-                    )}
-                  </div>
+                  {(s.type === "proposal" || s.status === "pending") && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {s.type === "proposal" && (
+                        <ButtonLink size="sm" href={`/sharing/review/${s.id}`}>
+                          View
+                        </ButtonLink>
+                      )}
+                      {s.status === "pending" && (
+                        <Button size="sm" variant="danger" onClick={() => withdraw(s)} loading={busy === s.id}>
+                          Withdraw
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -274,29 +240,29 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
       )}
 
       {sub === "linked" && (
-        <section className="space-y-2" aria-label="Linked items">
+        <section aria-label="Linked items">
           {d.links.length === 0 ? (
-            <EmptyState icon="link" title="No linked items.">
-              When someone accepts a copy you sent (or you accept one), the two copies are linked here. Each of you
-              changes your own, and you can send each other your changes to review.
+            <EmptyState icon="link" title="No linked items">
+              When a copy is accepted, the two copies are linked here. Each of you changes your own, and you can send each
+              other your changes to review.
             </EmptyState>
           ) : (
-            <ul className="space-y-2">
+            <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
               {d.links.map((l) => (
-                <li key={l.link_id} className={cx(cardClass, "space-y-2 p-3")}>
-                  <p className="truncate font-medium">
-                    {KIND_ICON[l.kind]} {l.title}
-                  </p>
-                  <p className="text-sm text-muted">{linkText(l)}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <ButtonLink href={itemHref(l.kind, l.item_id, l.parent_id, l.scope)}>Open</ButtonLink>
-                    {l.changed && (
-                      <Button variant="primary" onClick={() => setChanges(l)}>
-                        ✏️ Send my changes
+                <ListRow
+                  key={l.link_id}
+                  icon={KIND_ICON_NAME[l.kind]}
+                  title={l.title}
+                  sub={linkText(l)}
+                  href={itemHref(l.kind, l.item_id, l.parent_id, l.scope)}
+                  trailing={
+                    l.changed && (
+                      <Button size="sm" variant="primary" icon="send" onClick={() => setChanges(l)}>
+                        Send changes
                       </Button>
-                    )}
-                  </div>
-                </li>
+                    )
+                  }
+                />
               ))}
             </ul>
           )}
@@ -305,47 +271,48 @@ export default function SendReview({ view: sub }: { view: SnrView }) {
 
       {sub === "settings" && (
         <section className="space-y-4" aria-label="Settings">
-          <div className={cx(cardClass, "space-y-1 p-3")}>
-            <Toggle
-              label="Let people send me things"
-              hint="People you're connected with can send you copies and changes. Off: nobody can."
+          <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+            <SwitchRow
+              title="Let people send me things"
+              sub="People you're connected with can send you copies and changes. Off: nobody can."
               checked={d.prefs.receive}
               disabled={busy === "prefs"}
               onChange={(v) => savePrefs({ ...d.prefs, receive: v })}
             />
-            <Toggle
-              label="Notify me when someone sends me something"
-              hint="A push notification on devices where notifications are turned on."
+            <SwitchRow
+              title="Notify me when someone sends me something"
+              sub="On devices where notifications are turned on."
               checked={d.prefs.push_transfers}
               disabled={busy === "prefs"}
               onChange={(v) => savePrefs({ ...d.prefs, push_transfers: v })}
             />
-            <Toggle
-              label="Notify me when someone sends me changes"
+            <SwitchRow
+              title="Notify me when someone sends me changes"
               checked={d.prefs.push_proposals}
               disabled={busy === "prefs"}
               onChange={(v) => savePrefs({ ...d.prefs, push_proposals: v })}
             />
-          </div>
+          </ul>
 
           <div className="space-y-2">
-            <h3 className="font-semibold">People</h3>
-            <p className="text-sm text-muted">
+            <SectionLabel>People</SectionLabel>
+            <p className="px-1 text-[13px] text-muted">
               Mute: what they send still arrives, without notifications or badge. Block: they can&apos;t send you anything.
             </p>
             {(() => {
               const list = new Map(d.people.map((p) => [p.user_id, p.name]));
               for (const b of d.blocks) list.set(b.user_id, b.name);
-              if (list.size === 0) return <p className="text-sm text-muted">You aren&apos;t connected with anyone yet.</p>;
+              if (list.size === 0) return <p className="px-1 text-sm text-muted">You aren&apos;t connected with anyone yet.</p>;
               return (
-                <ul className="space-y-2">
+                <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
                   {[...list].map(([id, name]) => {
                     const level = d.blocks.find((b) => b.user_id === id)?.level ?? null;
                     return (
-                      <li key={id} className={cx(cardClass, "flex flex-wrap items-center gap-2 p-2 pl-3")}>
-                        <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <li key={id} className="flex min-h-14 items-center gap-3 px-4 py-2">
+                        <Avatar name={name} size={32} tone="neutral" />
+                        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">{name}</span>
                         <select
-                          className="min-h-11 rounded-lg border border-line bg-surface px-2 text-base"
+                          className={cx(inputClass, "w-auto min-h-11 py-1.5")}
                           value={level ?? ""}
                           disabled={busy === `block:${id}`}
                           aria-label={`What ${name} can send you`}

@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { cardClass } from "@/components/ui/styles";
 import DiffView from "@/components/snr/DiffView";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
@@ -84,28 +83,30 @@ export default function HistorySheet({
   }
 
   return (
-    <Sheet open onClose={onClose} title={`🕘 History of “${title}”`} description="Kept for 90 days, the last 20 versions.">
+    <Sheet open onClose={onClose} title={`History of “${title}”`} description="Kept for 90 days, the last 20 versions.">
       {error && <ErrorText>{error}</ErrorText>}
-      {!data && !error && <ListSkeleton rows={2} className="h-16" />}
-      {data && data.versions.length === 0 && <EmptyState icon="history" title="No earlier versions." />}
+      {!data && !error && <ListSkeleton rows={2} />}
+      {data && data.versions.length === 0 && <EmptyState icon="history" title="No earlier versions" />}
       {data && (
-        <ul className="space-y-2">
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
           {data.versions.map((v) => {
             const changes = diff(kind, data.current, v.snapshot);
             return (
-              <li key={v.id} className={`${cardClass} space-y-2 p-3`}>
+              <li key={v.id} className="space-y-3 px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{new Date(v.created_at).toLocaleString()}</span>
-                    <span className="block text-xs text-muted">
+                    <span className="block text-[15px] font-semibold text-ink">{new Date(v.created_at).toLocaleString()}</span>
+                    <span className="block text-[13px] text-muted">
                       {REASON[v.reason]}
                       {v.from_name ? ` from ${v.from_name}` : ""} · {changes.length} difference{changes.length === 1 ? "" : "s"} from now
                     </span>
                   </span>
-                  <Button onClick={() => setOpen(open === v.id ? null : v.id)} aria-expanded={open === v.id}>
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button size="sm" onClick={() => setOpen(open === v.id ? null : v.id)} aria-expanded={open === v.id}>
                     {open === v.id ? "Hide" : "Compare"}
                   </Button>
-                  <Button variant="primary" onClick={() => restore(v)} loading={busy === v.id} disabled={changes.length === 0}>
+                  <Button size="sm" variant="primary" icon="history" onClick={() => restore(v)} loading={busy === v.id} disabled={changes.length === 0}>
                     Restore this version
                   </Button>
                 </div>

@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Badge, EmptyState } from "@/components/ui/Display";
+import { Avatar, Badge, EmptyState, SectionLabel } from "@/components/ui/Display";
+import { Checkbox, Chip, SegmentedControl } from "@/components/ui/Controls";
+import { IconBadge } from "@/components/ui/Icon";
+import { ListGroup, ListRow } from "@/components/ui/List";
+import { SECTION_ICON_NAME } from "@/components/ui/sectionIcons";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
 import { cardClass, cx } from "@/components/ui/styles";
@@ -18,7 +22,6 @@ import {
 } from "@/lib/sharing/client";
 import {
   SECTIONS,
-  SECTION_ICON,
   SECTION_LABEL,
   SENSITIVE_SECTIONS,
   SENSITIVE_WARNING,
@@ -26,7 +29,7 @@ import {
   sortSections,
   type Section,
 } from "@/lib/sharing/kinds";
-import { SectionChips, SectionSwitches } from "@/components/sharing/SectionSwitches";
+import { SectionSwitches } from "@/components/sharing/SectionSwitches";
 
 type Act = (key: string, url: string, body: unknown, done?: string, method?: string) => Promise<boolean>;
 
@@ -91,24 +94,15 @@ export default function AccessSettings({
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-muted">
-        You decide, per section, who can open your screens. Everything starts <strong>off</strong>. People only ever look;
-        they can&apos;t change anything of yours. Your reminders and notifications are never shown to anyone.
-      </p>
+      <p className="px-1 text-sm text-muted">Everything starts off. People can only look, never change.</p>
 
       {o.requests_in.length > 0 && <Requests list={o.requests_in} onChanged={onChanged} />}
 
       <WhoSeesWhat o={o} />
 
-      {anyOn && (
-        <Button variant="dangerSolid" size="lg" className="w-full" onClick={allOff} loading={busy === "off"}>
-          ⛔ Turn everything off
-        </Button>
-      )}
-
       {o.groups.length === 0 && o.connections.length === 0 && (
-        <EmptyState icon="lock" title="Nobody to share with yet.">
-          Invite a person, or create a group in the Groups tab, then come back here to choose what they may see.
+        <EmptyState icon="lock" title="Nobody to share with yet">
+          Invite a person or create a group first.
         </EmptyState>
       )}
 
@@ -120,14 +114,17 @@ export default function AccessSettings({
       ))}
 
       {links.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="font-semibold">Invitation links you sent</h2>
-          <ul className="space-y-2">
-            {links.map((i) => (
-              <InviteRow key={i.invitation_id} i={i} act={act} busy={busy} />
-            ))}
-          </ul>
-        </section>
+        <ListGroup label="Invitation links you sent">
+          {links.map((i) => (
+            <InviteRow key={i.invitation_id} i={i} act={act} busy={busy} />
+          ))}
+        </ListGroup>
+      )}
+
+      {anyOn && (
+        <Button variant="danger" size="lg" icon="power" className="w-full" onClick={allOff} loading={busy === "off"}>
+          Turn everything off
+        </Button>
       )}
     </div>
   );
@@ -136,24 +133,21 @@ export default function AccessSettings({
 function WhoSeesWhat({ o }: { o: Overview }) {
   const rows = SECTIONS.map((s) => ({ s, v: viewersOf(o, s) })).filter((r) => r.v.length > 0);
   return (
-    <section className={cx(cardClass, "space-y-2 p-3")} aria-labelledby="who-sees">
-      <h2 id="who-sees" className="font-semibold">
-        Who can see my data right now
-      </h2>
+    <ListGroup label="Who can see my data now">
       {rows.length === 0 ? (
-        <p className="text-sm text-muted">Nobody. All your sections are private.</p>
+        <ListRow icon="lock" iconTone="neutral" title="Nobody" sub="All your sections are private" />
       ) : (
-        <ul className="space-y-1 text-sm">
-          {rows.map(({ s, v }) => (
-            <li key={s}>
-              <span aria-hidden>{SECTION_ICON[s]} </span>
-              <strong>{SECTION_LABEL[s]}</strong>:{" "}
-              {[...new Set(v.map((x) => x.name))].join(", ")}
-            </li>
-          ))}
-        </ul>
+        rows.map(({ s, v }) => (
+          <ListRow
+            key={s}
+            icon={SECTION_ICON_NAME[s]}
+            iconTone={SENSITIVE_SECTIONS.includes(s) ? "attn" : "neutral"}
+            title={SECTION_LABEL[s]}
+            sub={[...new Set(v.map((x) => x.name))].join(", ")}
+          />
+        ))
       )}
-    </section>
+    </ListGroup>
   );
 }
 
@@ -191,25 +185,25 @@ function Requests({ list, onChanged }: { list: RequestIn[]; onChanged: () => voi
 
   return (
     <section className="space-y-2" aria-labelledby="requests-in">
-      <h2 id="requests-in" className="font-semibold">
-        Access requests <Badge tone="attn">{list.length}</Badge>
-      </h2>
+      <SectionLabel id="requests-in">
+        Access requests · {list.length}
+      </SectionLabel>
       {list.map((r) => (
-        <div key={r.id} className={cx(cardClass, "space-y-2 border-attn p-3")}>
-          <p>
-            <strong>{r.requester_name}</strong> asks to see your{" "}
-            <strong>
-              {SECTION_ICON[r.section]} {SECTION_LABEL[r.section]}
-            </strong>
-            {r.group_name ? <> (group &quot;{r.group_name}&quot;)</> : " (direct)"}.
-          </p>
-          {r.note && <p className="break-words text-sm italic text-muted">&ldquo;{r.note}&rdquo;</p>}
+        <div key={r.id} className="space-y-3 rounded-2xl border border-attn-line bg-surface p-4">
+          <div className="flex items-start gap-3">
+            <Avatar name={r.requester_name} />
+            <p className="min-w-0 text-[15px] text-ink">
+              <strong>{r.requester_name}</strong> asks to see your <strong>{SECTION_LABEL[r.section]}</strong>
+              <span className="text-muted">{r.group_name ? ` · ${r.group_name}` : " · direct"}</span>
+            </p>
+          </div>
+          {r.note && <p className="break-words rounded-xl bg-ground px-3.5 py-2.5 text-sm text-ink-2">&ldquo;{r.note}&rdquo;</p>}
           <div className="flex gap-2">
-            <Button variant="primary" className="flex-1" onClick={() => approve(r)} loading={busy === `req:${r.id}`}>
-              Approve
-            </Button>
             <Button className="flex-1" onClick={() => decline(r)} disabled={busy === `req:${r.id}`}>
               Decline
+            </Button>
+            <Button variant="primary" className="flex-1" onClick={() => approve(r)} loading={busy === `req:${r.id}`}>
+              Approve
             </Button>
           </div>
         </div>
@@ -226,7 +220,8 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
   const late = g.members.filter((m) => s.late.includes(m.id));
   const current = g.members.filter((m) => !s.late.includes(m.id));
   const anyOn = g.members.some((m) => m.i_show.length > 0);
-  const [open, setOpen] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
+  const person = g.members.find((m) => m.id === pick) ?? g.members[0] ?? null;
 
   async function toggleSame(sec: Section, on: boolean) {
     if (!(await sensitiveOk(sec, on, `everyone in "${g.name}"`))) return;
@@ -300,35 +295,35 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
   }
 
   return (
-    <section className={cx(cardClass, "space-y-3 p-3")} aria-label={`Access in group ${g.name}`}>
-      <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate font-semibold">👥 {g.name}</h3>
-        <span className="text-xs text-muted">
-          {g.members.length} other member{g.members.length === 1 ? "" : "s"}
-        </span>
+    <section className={cx(cardClass, "space-y-4 p-4")} aria-label={`Access in group ${g.name}`}>
+      <div className="flex items-center gap-3">
+        <IconBadge name="sharing" size={40} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[16px] font-semibold text-ink">{g.name}</h3>
+          <p className="text-[13px] text-muted">
+            {g.members.length} other member{g.members.length === 1 ? "" : "s"}
+          </p>
+        </div>
       </div>
 
       {g.members.length === 0 ? (
-        <p className="text-sm text-muted">Nobody else is in this group yet. Invite people from the Groups tab.</p>
+        <p className="text-sm text-muted">Nobody else is in this group yet. Invite people from Groups.</p>
       ) : (
         <>
-          <div role="radiogroup" aria-label="Who sees what" className="grid grid-cols-2 gap-1 rounded-xl bg-ground p-1">
-            {(["same", "per_member"] as const).map((m) => (
-              <button
-                key={m}
-                role="radio"
-                aria-checked={s.mode === m}
-                disabled={busy === `mode:${g.id}`}
-                onClick={() => (s.mode === m ? undefined : m === "same" ? toSame() : toPerMember())}
-                className={cx(
-                  "min-h-11 rounded-lg px-2 text-sm font-medium",
-                  s.mode === m ? "bg-surface  " : "text-muted"
-                )}
-              >
-                {m === "same" ? "Same for everyone" : "Different per member"}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label="Who sees what"
+            mode="radio"
+            value={s.mode}
+            onChange={(m) => {
+              if (busy === `mode:${g.id}` || m === s.mode) return;
+              if (m === "same") toSame();
+              else toPerMember();
+            }}
+            items={[
+              { id: "same", label: "Same for everyone" },
+              { id: "per_member", label: "Each person" },
+            ]}
+          />
 
           {s.mode === "same" ? (
             <>
@@ -338,16 +333,18 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
                 onToggle={toggleSame}
                 busy={SECTIONS.find((x) => busy === `g:${g.id}:${x}`) ?? null}
               />
-              <p className="text-xs text-muted">
-                Can see this now: {names(current)}
-                {late.length > 0 ? `. Not: ${names(late)} (joined later)` : ""}.
+              <p className="px-1 text-[13px] text-muted">
+                Sees this now: {names(current)}
+                {late.length > 0 ? `. Not: ${names(late)} (joined later)` : ""}
               </p>
               {late.map((m) => (
-                <div key={m.id} className="flex items-center gap-2 rounded-xl bg-ground p-2 text-sm">
+                <div key={m.id} className="flex items-center gap-3 rounded-xl bg-ground px-3 py-2 text-sm">
+                  <Avatar name={m.name} size={32} tone="neutral" />
                   <span className="min-w-0 flex-1">
-                    <strong>{m.name}</strong> joined later and sees nothing of yours.
+                    <strong>{m.name}</strong> joined later and sees nothing
                   </span>
                   <Button
+                    size="sm"
                     onClick={() => act(`inc:${g.id}:${m.id}`, url, { action: "include", member: m.id }, `${m.name} now sees the same as everyone.`)}
                     loading={busy === `inc:${g.id}:${m.id}`}
                   >
@@ -355,74 +352,46 @@ function GroupAccessCard({ g, act, busy }: { g: GroupOverview; act: Act; busy: s
                   </Button>
                 </div>
               ))}
-              <label className="flex min-h-11 items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-6 w-6 shrink-0"
-                  checked={s.apply_to_new}
-                  disabled={busy === `new:${g.id}`}
-                  onChange={(e) => applyToNew(e.target.checked)}
-                />
-                <span>
-                  Apply to people who join later
-                  <span className="block text-xs text-muted">
-                    Off: new members see nothing of yours until you include them.
-                  </span>
-                </span>
-              </label>
+              <Checkbox
+                checked={s.apply_to_new}
+                disabled={busy === `new:${g.id}`}
+                onChange={(e) => applyToNew(e.target.checked)}
+                label="Apply to people who join later"
+                sub="Off: new members see nothing until you include them"
+              />
             </>
           ) : (
             <>
-              <p className="text-xs text-muted">Tap a person to choose what they can see. New members start with everything off.</p>
-              <ul className="space-y-2">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a person">
                 {g.members.map((m) => (
-                  <li key={m.id} className="rounded-xl border border-divider">
-                    <button
-                      type="button"
-                      aria-expanded={open === m.id}
-                      onClick={() => setOpen(open === m.id ? null : m.id)}
-                      className="flex min-h-12 w-full items-center gap-2 px-3 text-left"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{m.name}</span>
-                        <span className="block truncate text-xs text-muted">Sees: {sectionList(m.i_show)}</span>
-                      </span>
-                      <span aria-hidden className={cx("text-muted transition-transform", open === m.id && "rotate-180")}>
-                        ▾
-                      </span>
-                    </button>
-                    {open === m.id && (
-                      <div className="border-t border-divider p-3">
-                        <SectionChips
-                          who={m.name}
-                          value={m.i_show}
-                          onToggle={(sec, on) => toggleCell(m, sec, on)}
-                          busy={SECTIONS.find((x) => busy === `c:${g.id}:${m.id}:${x}`) ?? null}
-                        />
-                      </div>
-                    )}
-                  </li>
+                  <Chip key={m.id} on={person?.id === m.id} onClick={() => setPick(m.id)}>
+                    {m.name}
+                    {m.i_show.length > 0 && <span className="text-[12px] opacity-80">· {m.i_show.length}</span>}
+                  </Chip>
                 ))}
-              </ul>
+              </div>
+              {person && (
+                <SectionSwitches
+                  label={`What ${person.name} can see of mine`}
+                  value={person.i_show}
+                  onToggle={(sec, on) => toggleCell(person, sec, on)}
+                  busy={SECTIONS.find((x) => busy === `c:${g.id}:${person.id}:${x}`) ?? null}
+                />
+              )}
+              <p className="px-1 text-[13px] text-muted">New members start with everything off.</p>
             </>
           )}
 
-          <label className="flex min-h-11 items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-6 w-6 shrink-0"
-              checked={s.allow_copy}
-              disabled={busy === `copy:${g.id}`}
-              onChange={(e) => act(`copy:${g.id}`, url, { action: "options", allowCopy: e.target.checked })}
-            />
-            <span>
-              Let them copy into their own account
-              <span className="block text-xs text-muted">Folders, maps, hot locations and notes. Never contacts or emails.</span>
-            </span>
-          </label>
+          <Checkbox
+            checked={s.allow_copy}
+            disabled={busy === `copy:${g.id}`}
+            onChange={(e) => act(`copy:${g.id}`, url, { action: "options", allowCopy: e.target.checked })}
+            label="Let them copy into their own account"
+            sub="Folders, maps, hot locations and notes. Never contacts or emails."
+          />
 
           {anyOn && (
-            <Button variant="danger" className="w-full" onClick={off} loading={busy === `off:${g.id}`}>
+            <Button variant="danger" icon="power" className="w-full" onClick={off} loading={busy === `off:${g.id}`}>
               Turn everything off in this group
             </Button>
           )}
@@ -453,45 +422,44 @@ function ConnectionCard({ c, act, busy }: { c: ConnectionOverview; act: Act; bus
   }
 
   return (
-    <section className={cx(cardClass, "space-y-3 p-3")} aria-label={`Access with ${c.name}`}>
-      <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 truncate font-semibold">👤 {c.name}</h3>
-        <Badge tone="neutral">Direct</Badge>
+    <section className={cx(cardClass, "space-y-4 p-4")} aria-label={`Access with ${c.name}`}>
+      <div className="flex items-center gap-3">
+        <Avatar name={c.name} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-[16px] font-semibold text-ink">{c.name}</h3>
+          <p className="text-[13px] text-muted">Direct connection</p>
+        </div>
         {!c.active && <Badge tone="danger">Disabled</Badge>}
       </div>
-      <div className="space-y-2">
-        <h4 className="text-sm font-semibold">What {c.name} can see of mine</h4>
-        <SectionSwitches
-          label={`What ${c.name} can see of mine`}
-          value={c.i_show}
-          onToggle={toggle}
-          busy={SECTIONS.find((x) => busy === `d:${c.peer_id}:${x}`) ?? null}
-        />
-      </div>
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-6 w-6 shrink-0"
-          checked={c.allow_copy}
-          disabled={busy === `dcopy:${c.peer_id}`}
-          onChange={(e) => act(`dcopy:${c.peer_id}`, url, { action: "options", allowCopy: e.target.checked })}
-        />
-        <span>
-          Let {c.name} copy into their own account
-          <span className="block text-xs text-muted">Folders, maps, hot locations and notes. Never contacts or emails.</span>
-        </span>
-      </label>
-      <div className="space-y-1">
-        <h4 className="text-sm font-semibold">What I can see of {c.name}&apos;s</h4>
-        <p className="text-sm text-muted">{sectionList(c.they_show)} ({c.name} decides this)</p>
-      </div>
+      <SectionSwitches
+        label={`What ${c.name} can see of mine`}
+        value={c.i_show}
+        onToggle={toggle}
+        busy={SECTIONS.find((x) => busy === `d:${c.peer_id}:${x}`) ?? null}
+      />
+      <Checkbox
+        checked={c.allow_copy}
+        disabled={busy === `dcopy:${c.peer_id}`}
+        onChange={(e) => act(`dcopy:${c.peer_id}`, url, { action: "options", allowCopy: e.target.checked })}
+        label={`Let ${c.name} copy into their own account`}
+        sub="Folders, maps, hot locations and notes. Never contacts or emails."
+      />
+      <p className="rounded-xl bg-ground px-3.5 py-2.5 text-[13px] text-muted">
+        You see of theirs: <span className="font-semibold text-ink-2">{sectionList(c.they_show)}</span> ({c.name} decides)
+      </p>
       <div className="flex flex-wrap gap-2">
         {c.i_show.length > 0 && (
-          <Button variant="danger" onClick={() => act(`doff:${c.peer_id}`, url, { action: "off" }, `${c.name} sees nothing of yours now.`)} loading={busy === `doff:${c.peer_id}`}>
+          <Button
+            variant="danger"
+            size="sm"
+            icon="power"
+            onClick={() => act(`doff:${c.peer_id}`, url, { action: "off" }, `${c.name} sees nothing of yours now.`)}
+            loading={busy === `doff:${c.peer_id}`}
+          >
             Turn all off
           </Button>
         )}
-        <Button variant="danger" onClick={disconnect} loading={busy === `dc:${c.peer_id}`}>
+        <Button variant="ghost" size="sm" icon="unlink" className="text-danger" onClick={disconnect} loading={busy === `dc:${c.peer_id}`}>
           Disconnect
         </Button>
       </div>
@@ -511,16 +479,16 @@ function InviteRow({ i, act, busy }: { i: MyInvitation; act: Act; busy: string }
     if (ok) await act(`inv:${i.invitation_id}`, `/api/sharing/invitations/${i.invitation_id}`, undefined, "Link revoked.", "DELETE");
   }
   return (
-    <li className={cx(cardClass, "flex items-center gap-2 p-3 text-sm")}>
-      <div className="min-w-0 flex-1">
-        <p className="truncate">{i.locked_email ? `For ${i.locked_email}` : "Anyone with the link"}</p>
-        <p className="text-xs text-muted">
-          Will see: {sectionList(i.sections)} · until {new Date(i.expires_at).toLocaleDateString()}
-        </p>
-      </div>
-      <Button variant="danger" onClick={revoke} loading={busy === `inv:${i.invitation_id}`}>
-        Revoke
-      </Button>
-    </li>
+    <ListRow
+      icon="link"
+      iconTone="neutral"
+      title={i.locked_email ? `For ${i.locked_email}` : "Anyone with the link"}
+      sub={`Will see: ${sectionList(i.sections)} · until ${new Date(i.expires_at).toLocaleDateString()}`}
+      trailing={
+        <Button variant="danger" size="sm" onClick={revoke} loading={busy === `inv:${i.invitation_id}`}>
+          Revoke
+        </Button>
+      }
+    />
   );
 }

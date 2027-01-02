@@ -1,6 +1,8 @@
 "use client";
 
 import { Badge } from "@/components/ui/Display";
+import { Checkbox } from "@/components/ui/Controls";
+import { Icon } from "@/components/ui/Icon";
 import { cardClass, cx } from "@/components/ui/styles";
 import { COLLS, FIELDS, isContainer, type FieldDef, type Kind } from "@/lib/snr/kinds";
 import type { Change, Child, Snap } from "@/lib/snr/diff";
@@ -9,7 +11,7 @@ import type { Change, Child, Snap } from "@/lib/snr/diff";
 // side by side from the sm breakpoint. With threeWay, a conflicting change also shows the base.
 // Folders and books: the changes are grouped (places / pages / notes) and each card folds open.
 
-const BUBBLE_ICON: Record<string, string> = { text: "💬", task: "☑️", link: "🔗", reminder: "🔔" };
+const BUBBLE_LABEL: Record<string, string> = { text: "Note", task: "Task", link: "Link", reminder: "Reminder" };
 
 // Finds a child's title in any of the versions (a note's page)
 export type RefTitle = (coll: string, key: unknown) => string;
@@ -46,16 +48,16 @@ export function childText(coll: string, c: Child | undefined): string {
       return `${String(c.number ?? "")}${lbl(c.label)}`;
     case "bubbles": {
       const text = String(c.content ?? "");
-      return `${BUBBLE_ICON[String(c.type)] ?? "💬"} ${text.length > 140 ? `${text.slice(0, 140)}…` : text}`;
+      return `${BUBBLE_LABEL[String(c.type)] ?? "Note"}: ${text.length > 140 ? `${text.slice(0, 140)}…` : text}`;
     }
     case "stops":
       return String(c.label ?? "").trim() || `${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}`;
     case "places": {
       const where = [c.cadaster, c.district].filter((x) => typeof x === "string" && x.trim()).join(", ");
-      return `📍 ${String(c.name ?? "").trim() || "Unnamed place"}${where ? ` · ${where}` : ""}`;
+      return `${String(c.name ?? "").trim() || "Unnamed place"}${where ? ` · ${where}` : ""}`;
     }
     case "pages":
-      return `📄 ${String(c.title ?? "").trim() || "Untitled"}`;
+      return `${String(c.title ?? "").trim() || "Untitled"}`;
     default:
       return c.k;
   }
@@ -70,14 +72,15 @@ function Cell({ label, children, tone }: { label: string; children: React.ReactN
   return (
     <div
       className={cx(
-        "min-w-0 rounded-lg p-2 text-sm",
-        tone === "new" && "bg-primary-tint text-primary-ink  ",
-        tone === "gone" && "bg-danger-tint text-danger  ",
-        (tone === "old" || tone === "plain") && "bg-ground "
+        "min-w-0 rounded-lg px-3 py-2 text-sm",
+        tone === "new" && "bg-primary-tint text-ink",
+        tone === "gone" && "bg-danger-tint text-muted",
+        (tone === "old" || tone === "plain") && "bg-ground",
+        tone === "old" ? "text-muted" : tone === "plain" && "text-ink-2"
       )}
     >
-      <div className="text-xs font-medium text-muted">{label}</div>
-      <div className={cx("whitespace-pre-wrap break-words", tone === "gone" && "line-through")}>{children}</div>
+      <div className="text-xs font-semibold uppercase tracking-[0.04em] text-muted">{label}</div>
+      <div className={cx("mt-0.5 whitespace-pre-wrap break-words", (tone === "gone" || tone === "old") && "line-through")}>{children}</div>
     </div>
   );
 }
@@ -167,17 +170,26 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2">
         <Badge tone={tone}>{mark}</Badge>
-        <span className="min-w-0 break-words font-medium">{what}</span>
+        <span className="min-w-0 break-words text-[15px] font-semibold text-ink">{what}</span>
       </span>
       {where && (
-        <span className="mt-0.5 block text-xs text-muted">
+        <span className="mt-0.5 block text-[13px] text-muted">
           On “{where}”{moved ? ` · ${moved}` : ""}
         </span>
       )}
-      {ch.conflict && (
-        <span className="mt-1 block text-xs text-attn-strong">⚠️ You changed this too since the proposal was made.</span>
+      {selectable && ch.type === "removed" && !ch.already && (
+        <span className="mt-1 flex items-center gap-1 text-[13px] text-danger">
+          <Icon name="alert" size={14} />
+          Accepting deletes this from yours.
+        </span>
       )}
-      {ch.already && <span className="mt-1 block text-xs text-muted">Yours already has this.</span>}
+      {ch.conflict && (
+        <span className="mt-1 flex items-center gap-1 text-[13px] text-attn-strong">
+          <Icon name="alert" size={14} />
+          You changed this too since the proposal was made.
+        </span>
+      )}
+      {ch.already && <span className="mt-1 block text-[13px] text-muted">Yours already has this.</span>}
     </span>
   );
   const cells = (
@@ -204,18 +216,17 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
     <li
       className={cx(
         cardClass,
-        "space-y-2 p-3",
-        ch.conflict && "border-attn ",
-        selectable && selected?.has(ch.id) && "ring-2 ring-primary"
+        "space-y-3 p-4",
+        ch.conflict && "border-attn-line",
+        selectable && selected?.has(ch.id) && "border-primary"
       )}
     >
       <div className="flex items-start gap-2">
         {selectable && (
-          <input
+          <Checkbox
             id={id}
-            type="checkbox"
             aria-label={`Take: ${mark} ${what}`}
-            className="mt-2.5 h-6 w-6 shrink-0 accent-primary"
+            className="-ml-2 -mt-1.5 shrink-0"
             checked={!disabled && !!selected?.has(ch.id)}
             disabled={disabled}
             onChange={() => onToggle?.(ch.id)}
@@ -225,14 +236,12 @@ function ChangeCard({ kind, ch, selectable, selected, onToggle, threeWay, labels
           <details className="group min-w-0 flex-1">
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
               {head}
-              <span aria-hidden className="shrink-0 text-muted transition-transform group-open:rotate-90">
-                ›
-              </span>
+              <Icon name="chevronDown" size={18} className="text-faint transition-transform group-open:rotate-180" />
             </summary>
             <div className="pt-2">{cells}</div>
           </details>
         ) : (
-          <label htmlFor={selectable ? id : undefined} className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center">
+          <label htmlFor={selectable ? id : undefined} className={cx("flex min-w-0 flex-1 items-center", selectable && "min-h-8 cursor-pointer")}>
             {head}
           </label>
         )}
@@ -299,13 +308,13 @@ export default function DiffView({
         return (
           <section key={c.key} className="space-y-2" aria-label={c.label}>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="min-w-0 flex-1 font-semibold">
-                {c.label} <span className="text-sm font-normal text-muted">({list.length})</span>
+              <h3 className="min-w-0 flex-1 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted">
+                {c.label} · {list.length}
               </h3>
               {selectable && onSelectMany && open.length > 1 && (
                 <button
                   type="button"
-                  className="min-h-11 rounded-lg px-2 text-sm text-primary-ink underline"
+                  className="min-h-11 rounded-lg px-2 text-sm font-semibold text-primary-ink hover:bg-primary-tint"
                   onClick={() => onSelectMany(open, !all)}
                 >
                   {all ? `Untick all ${c.label.toLowerCase()}` : `Tick all ${c.label.toLowerCase()}`}
@@ -343,7 +352,7 @@ export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
           {[...(snap.children?.pages ?? [])].sort(byPos).map((pg) => {
             const notes = (snap.children?.bubbles ?? []).filter((b) => b.page === pg.k).sort(byPos);
             return (
-              <details key={pg.k} className="rounded-lg bg-ground px-2 py-1">
+              <details key={pg.k} className="rounded-lg bg-ground px-3 py-1">
                 <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                   {childText("pages", pg)} <span className="ml-1 font-normal text-muted">({notes.length})</span>
                 </summary>
@@ -369,7 +378,7 @@ export function SnapView({ kind, snap }: { kind: Kind; snap: Snap }) {
               </h4>
               <ul className="max-h-[50dvh] space-y-1 overflow-y-auto text-sm">
                 {list.map((x) => (
-                  <li key={x.k} className="break-words rounded-lg bg-ground px-2 py-1">
+                  <li key={x.k} className="break-words rounded-lg bg-ground px-3 py-1.5">
                     {childText(c.key, x)}
                   </li>
                 ))}
