@@ -138,3 +138,16 @@ html.has-nav {
     --nav-h: 0px;
   }
 }
+
+/* Leaflet: the route line and popups in the app's colours and font */
+.convi-route {
+  stroke: var(--color-primary);
+}
+.leaflet-container {
+  font-family: var(--font-sans);
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  border: 1px solid var(--color-line);
+  box-shadow: none;
+}

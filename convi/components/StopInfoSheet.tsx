@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "@/components/AppLink";
 import { Sheet } from "@/components/ui/Sheet";
-import { buttonClass } from "@/components/ui/styles";
+import { buttonClass, cx } from "@/components/ui/styles";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { dialUrl, whatsappUrl } from "@/lib/contactActions";
 import { SINGLE_LABEL, copyText, googlePinUrl, placeHref } from "@/lib/places";
 
@@ -40,14 +41,12 @@ type Props = {
   onClose: () => void;
 };
 
-const btn = buttonClass("secondary");
+const btn = buttonClass("secondary", "sm");
 
-function Row({ icon, children }: { icon: string; children: React.ReactNode }) {
+function Row({ icon, children }: { icon: IconName; children: React.ReactNode }) {
   return (
-    <p className="flex gap-2 break-words text-sm">
-      <span aria-hidden className="shrink-0">
-        {icon}
-      </span>
+    <p className="flex gap-2.5 break-words text-sm text-ink-2">
+      <Icon name={icon} size={16} className="mt-0.5 text-muted" />
       <span className="min-w-0">{children}</span>
     </p>
   );
@@ -100,46 +99,52 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
 
           {place && (
             <>
-              {place.destination && <Row icon="🎯">{place.destination}</Row>}
-              {place.description && <Row icon="💬">{place.description}</Row>}
-              {place.phone && <Row icon="📞">{place.phone}</Row>}
-              <Row icon="📍">
+              {place.destination && <Row icon="pin">{place.destination}</Row>}
+              {place.description && <Row icon="text">{place.description}</Row>}
+              {place.phone && <Row icon="phone">{place.phone}</Row>}
+              <Row icon="pin">
                 {place.cadaster
                   ? `${place.cadaster}${place.district ? ` · ${place.district}` : ""}`
                   : "No district yet"}
               </Row>
-              {place.address && <Row icon="🏠">{place.address}</Row>}
-              <Row icon={place.folderId ? "📁" : "📍"}>
+              {place.address && <Row icon="home">{place.address}</Row>}
+              <Row icon={place.folderId ? "folder" : "pin"}>
                 {place.folderId ? place.folderName ?? "Folder" : SINGLE_LABEL}
               </Row>
             </>
           )}
           {hot && (
             <>
-              <Row icon="🔥">Hot location</Row>
-              {hot.description && <Row icon="💬">{hot.description}</Row>}
-              {hot.city && <Row icon="🏙">{hot.city}</Row>}
+              <Row icon="flame">Hot location</Row>
+              {hot.description && <Row icon="text">{hot.description}</Row>}
+              {hot.city && <Row icon="map">{hot.city}</Row>}
             </>
           )}
-          <p className="font-mono text-sm text-muted">{coords}</p>
+          <p className="font-mono text-[13px] text-muted">{coords}</p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {place && (
             <Link href={placeHref({ id: place.id, folder_id: place.folderId })} className={btn}>
-              {place.folderId ? "📁 Open folder" : "📍 Open single locations"}
+              <Icon name={place.folderId ? "folder" : "pin"} size={18} />
+              {place.folderId ? "Open folder" : "Single locations"}
             </Link>
           )}
           {hot && (
             <Link href="/locations" className={btn}>
-              🔥 Open hot locations
+              <Icon name="flame" size={18} />
+              Hot locations
             </Link>
           )}
           {place?.phone && (
             <>
-              <a href={dialUrl(place.phone)} className={btn}>📞 Dial</a>
+              <a href={dialUrl(place.phone)} className={btn}>
+                <Icon name="phone" size={18} />
+                Call
+              </a>
               <a href={whatsappUrl(place.phone)} target="_blank" rel="noopener noreferrer" className={btn}>
-                💬 WhatsApp
+                <Icon name="message" size={18} />
+                WhatsApp
               </a>
             </>
           )}
@@ -147,12 +152,14 @@ export default function StopInfoSheet({ stop, number, info, status, onClose }: P
             href={googlePinUrl(stop.lat, stop.lng, place?.mapUrl)}
             target="_blank"
             rel="noopener noreferrer"
-            className={btn}
+            className={cx(buttonClass("primary", "sm"))}
           >
-            🧭 Open in Google Maps
+            <Icon name="external" size={18} />
+            Google Maps
           </a>
           <button type="button" className={btn} onClick={copy}>
-            {copied ? "Copied ✓" : "📋 Copy coords"}
+            <Icon name={copied ? "check" : "copy"} size={18} />
+            {copied ? "Copied" : "Copy coords"}
           </button>
         </div>
     </Sheet>
