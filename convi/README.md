@@ -32,7 +32,8 @@ Environment variables (in `.env.local`, never committed):
    8. `supabase/migrations/20270102090000_shared_cadasters.sql` (one cadaster list for everyone; copies in everyone's existing custom cadasters and leaves the old table as it is)
    9. `supabase/migrations/20270103090000_send_and_review.sql` (Send & review; needs step 6 first)
    10. `supabase/migrations/20270104090000_send_and_review_containers.sql` (whole folders, the single-locations list, district folders and notes books; needs step 9 first. If you ever run step 9 again, run this one again after it.)
-   11. Optional checks: `supabase/tests/shared_cadasters.sql` (ends with `ALL SHARED CADASTER CHECKS PASSED`), `supabase/tests/send_and_review.sql` (about 125 checks on single items, ends with `ALL SEND AND REVIEW CHECKS PASSED`) and `supabase/tests/send_and_review_containers.sql` (about 90 checks on the folder, book and map scenario below, ends with `ALL SEND AND REVIEW CONTAINER CHECKS PASSED`). All of them roll everything back.
+   11. `supabase/migrations/20270105090000_saved_links.sql` (Notes → Links; needs step 6 first)
+   12. Optional checks: `supabase/tests/shared_cadasters.sql` (ends with `ALL SHARED CADASTER CHECKS PASSED`), `supabase/tests/send_and_review.sql` (about 125 checks on single items, ends with `ALL SEND AND REVIEW CHECKS PASSED`), `supabase/tests/send_and_review_containers.sql` (about 90 checks on the folder, book and map scenario below, ends with `ALL SEND AND REVIEW CONTAINER CHECKS PASSED`) and `supabase/tests/saved_links.sql` (ends with `ALL SAVED LINK CHECKS PASSED`). All of them roll everything back.
 
    Until step 2 has run, the dashboard and the admin page show a "run the accounts migration" message.
 2. **Keep sign-ups disabled:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Accounts are created only from `/admin`.
@@ -91,6 +92,12 @@ curl -X PATCH "$SUPABASE_URL/rest/v1/profiles?user_id=eq.<their-id>" \
 
 - Cadasters that aren't in the built-in list (`lib/areas.ts`) are one list for everyone. Any user can add one by typing it in a place's Cadaster field and choosing "Use as a new cadaster". At most 30 per user per day.
 - Only the super admin can rename or delete one, under **Folders → Shared cadasters**. A rename updates every user's places that use the old name in that district, in one step. Renaming into a name that already exists merges the two. Deleting removes the name from the list, and places keep their text. Both actions are in the admin audit log.
+
+## Notes: Books and Links
+
+- **Notes** has two sections: **📖 Books** (the notes books, as before) and **🔗 Links**.
+- **Links:** save a web link with a title. Tap the title to open it in a new tab, **📋 Copy** copies the address, **Delete** removes it (after a confirm). `https://` is added when it's missing; anything that isn't a web address is refused, by the app and by the database.
+- Links are private like everything else. Someone you let view your Notes section sees them read-only (open and copy only). They're included in export, import and account deletion, and work in "Open as user" like the other data.
 
 ## Send & review (copies with change proposals)
 
