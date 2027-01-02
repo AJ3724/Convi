@@ -6,7 +6,8 @@ import { hardNavigate } from "@/lib/session";
 import { safeNext } from "@/lib/sharing/kinds";
 import { TextField } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
-import { ErrorText } from "@/components/ui/Display";
+import { Banner, ErrorText } from "@/components/ui/Display";
+import AuthCard from "@/components/shell/AuthCard";
 
 // One message for every failure, so the page never reveals whether an email has an account
 const GENERIC = "Email or password is incorrect.";
@@ -28,7 +29,7 @@ export default function LoginPage() {
       setNotice("This account has been disabled. Contact the administrator.");
     } else if (safeNext(params.get("next"))) {
       setNotice(
-        "Sign in to see your invitation. No account yet? Accounts are created by the administrator only: ask the person who invited you."
+        "Sign in to see your invitation. Accounts are created by the administrator."
       );
     }
   }, []);
@@ -70,22 +71,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-6">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-2xl border border-line p-5 sm:p-6"
-        noValidate
-      >
-        <div>
-          <h1 className="text-3xl font-bold">Convi</h1>
-          <p className="text-sm text-muted">Sign in to your hub</p>
-        </div>
-
-        {notice && (
-          <p role="status" className="rounded-lg bg-attn-tint p-3 text-sm text-attn-strong">
-            {notice}
-          </p>
-        )}
+    <AuthCard title="Sign in" sub="Forgot your password? Ask the administrator.">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        {notice && <Banner tone="attn">{notice}</Banner>}
 
         <TextField
           label="Email"
@@ -119,11 +107,7 @@ export default function LoginPage() {
         >
           {wait > 0 ? `Try again in ${wait}s` : "Sign in"}
         </Button>
-
-        <p className="text-xs text-muted">
-          Forgot your password? Ask the administrator to reset it for you.
-        </p>
       </form>
-    </main>
+    </AuthCard>
   );
 }

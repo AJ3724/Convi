@@ -6,11 +6,11 @@ import { api } from "@/lib/api";
 import { hardNavigate } from "@/lib/session";
 import { safeNext } from "@/lib/sharing/kinds";
 import { checkPassword, generatePassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
-import PageHeader from "@/components/PageHeader";
+import AuthCard from "@/components/shell/AuthCard";
+import { Checkbox } from "@/components/ui/Controls";
 import PasswordField from "@/components/PasswordField";
 import { Button } from "@/components/ui/Button";
-import { ErrorText, ListSkeleton } from "@/components/ui/Display";
-import { pageClass } from "@/components/ui/styles";
+import { Banner, ErrorText, ListSkeleton } from "@/components/ui/Display";
 import { useToast } from "@/components/ui/Toast";
 import LogoutButton from "@/components/LogoutButton";
 
@@ -57,19 +57,15 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <main className={pageClass}>
-      <PageHeader title="Change password" back={forced ? undefined : "/account"} />
-
+    <AuthCard
+      title={forced ? "Choose your password" : "Change password"}
+      back={forced ? undefined : { href: "/account", label: "Account" }}
+    >
       {m.status === "loading" ? (
-        <ListSkeleton rows={3} className="h-14" />
+        <ListSkeleton rows={3} />
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
-          {forced && (
-            <p role="status" className="rounded-xl bg-attn-tint p-3 text-sm text-attn-strong">
-              You signed in with a password set by the administrator. Choose your own password, or keep the one you
-              were given.
-            </p>
-          )}
+          {forced && <Banner tone="attn">The administrator set your password. Choose your own, or keep it.</Banner>}
 
           {!forced && (
             <PasswordField label="Current password" value={current} onChange={setCurrent} autoComplete="current-password" />
@@ -90,20 +86,20 @@ export default function ChangePasswordPage() {
             error={touched || again.length >= next.length ? matchErr : null}
           />
           <Button
+            variant="ghost"
+            icon="key"
+            className="-ml-2"
             onClick={() => {
               const p = generatePassword(16);
               setNext(p);
               setAgain(p);
-              toast.info("Strong password filled in. Tap Show to see it, and save it in your password manager.");
+              toast.info("Strong password filled in. Tap the eye to see it, and save it in your password manager.");
             }}
           >
-            🎲 Suggest a strong password
+            Suggest a strong password
           </Button>
 
-          <label className="flex min-h-11 items-center gap-3 text-sm">
-            <input type="checkbox" className="h-6 w-6" checked={others} onChange={(e) => setOthers(e.target.checked)} />
-            Sign out my other devices
-          </label>
+          <Checkbox label="Sign out my other devices" checked={others} onChange={(e) => setOthers(e.target.checked)} />
 
           <ErrorText>{error}</ErrorText>
 
@@ -115,9 +111,9 @@ export default function ChangePasswordPage() {
               Keep my current password
             </Button>
           )}
-          {forced && <LogoutButton className="w-full" />}
+          {forced && <LogoutButton className="w-full" variant="ghost" />}
         </form>
       )}
-    </main>
+    </AuthCard>
   );
 }

@@ -39,6 +39,7 @@ type RowProps = {
   value?: React.ReactNode;
   href?: string;
   external?: boolean;
+  download?: boolean; // plain link the browser downloads
   onClick?: () => void;
   chevron?: boolean;
   trailing?: React.ReactNode; // actions outside the tap area (buttons, switches)
@@ -58,6 +59,7 @@ export function ListRow({
   value,
   href,
   external,
+  download,
   onClick,
   chevron,
   trailing,
@@ -86,7 +88,7 @@ export function ListRow({
       {value !== undefined && value !== null && value !== false && (
         <span className="shrink-0 text-sm text-muted">{value}</span>
       )}
-      {showChevron && <Icon name={external ? "external" : "chevronRight"} size={18} className="text-faint" />}
+      {showChevron && <Icon name={download ? "download" : external ? "external" : "chevronRight"} size={18} className="text-faint" />}
     </>
   );
   const main = "flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left";
@@ -95,7 +97,11 @@ export function ListRow({
   return (
     <Tag id={id} className={cx("flex items-center", className)}>
       {href ? (
-        external ? (
+        download ? (
+          <a href={href} download className={cx(main, tap)}>
+            {inner}
+          </a>
+        ) : external ? (
           <a href={href} target="_blank" rel="noopener noreferrer" className={cx(main, tap)}>
             {inner}
           </a>

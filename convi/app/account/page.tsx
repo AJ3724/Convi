@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useMe } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
-import { ButtonLink } from "@/components/ui/Button";
-import { EmptyState, ErrorText, ListSkeleton, RoleBadge } from "@/components/ui/Display";
-import { buttonClass, cardClass, pageClass } from "@/components/ui/styles";
+import { Avatar, Badge, Card, ErrorText, ListSkeleton, RoleBadge } from "@/components/ui/Display";
+import { ListGroup, ListRow } from "@/components/ui/List";
+import { pageClass } from "@/components/ui/styles";
 
 type Access = { id: string; started_at: string; ended_at: string | null; expires_at: string };
 
@@ -51,57 +51,61 @@ export default function AccountPage() {
         <ListSkeleton rows={3} />
       ) : (
         <>
-          <section className={`${cardClass} space-y-1 p-4`} aria-label="Profile">
-            <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-              {m.profile?.display_name || m.email}
-              {m.profile && <RoleBadge role={m.profile.role} />}
-            </p>
-            <p className="break-all text-sm text-muted">{m.email}</p>
-            {m.profile && <p className="text-xs text-muted">Member since {new Date(m.profile.created_at).toLocaleDateString()}</p>}
-          </section>
+          <Card className="flex items-center gap-4 p-4" aria-label="Profile">
+            <Avatar name={m.profile?.display_name || m.email} size={44} />
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 text-[17px] font-semibold text-ink">
+                <span className="break-words">{m.profile?.display_name || m.email}</span>
+                {m.profile && <RoleBadge role={m.profile.role} />}
+              </p>
+              <p className="break-all text-sm text-muted">{m.email}</p>
+              {m.profile && (
+                <p className="text-[13px] text-muted">Member since {new Date(m.profile.created_at).toLocaleDateString()}</p>
+              )}
+            </div>
+          </Card>
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            <ButtonLink href="/account/password">🔑 Change password</ButtonLink>
-            {/* plain link: the browser downloads the ZIP */}
-            <a
+          <ListGroup>
+            <ListRow icon="key" iconTone="neutral" title="Change password" href="/account/password" />
+            <ListRow
+              icon="download"
+              iconTone="neutral"
+              title={m.acting ? "Download this user's data" : "Download my data"}
+              sub="ZIP with data.json and one CSV per type"
               href={m.acting ? `/api/export?user=${m.acting.id}` : "/api/export"}
-              className={buttonClass("secondary")}
               download
-            >
-              ⬇ {m.acting ? "Download this user's data" : "Download my data"}
-            </a>
-          </div>
-          <p className="text-xs text-muted">
-            The download is a ZIP with a complete data.json and one spreadsheet (CSV) per data type.
-          </p>
+            />
+          </ListGroup>
 
           {m.profile?.role !== "super_admin" && (
-            <section className="space-y-3" aria-labelledby="access-h">
-              <h2 id="access-h" className="text-lg font-semibold">
-                Administrator access
-              </h2>
-              <p className="rounded-xl bg-ground p-3 text-sm">
-                The administrator of this app can open your account to view and edit your data, for example to
-                help you or fix a problem. Every time this happens it is recorded and listed here.
-              </p>
-              <ErrorText>{error}</ErrorText>
-              {history === null ? (
-                <ListSkeleton rows={2} className="h-12" />
-              ) : history.length === 0 ? (
-                <EmptyState icon="lock" title="Your account has never been opened by the administrator." />
-              ) : (
-                <ul className="space-y-2">
-                  {history.map((a) => (
-                    <li key={a.id} className={`${cardClass} p-3 text-sm`}>
-                      Opened {fmt(a.started_at)} · {duration(a)}
-                      {!a.ended_at && new Date(a.expires_at) > new Date() && (
-                        <span className="ml-2 font-medium text-danger">open now</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+            <ListGroup label="Administrator access">
+              <li className="px-4 py-3 text-[13px] text-muted">
+                The administrator can open your account to help you. Every visit is listed here.
+              </li>
+              {error && (
+                <li className="px-4 py-3">
+                  <ErrorText>{error}</ErrorText>
+                </li>
               )}
-            </section>
+              {history === null ? (
+                <li className="px-4 py-3">
+                  <div className="h-5 w-1/2 animate-pulse rounded-md bg-divider" />
+                </li>
+              ) : history.length === 0 ? (
+                <ListRow icon="lock" iconTone="neutral" title="Never opened" />
+              ) : (
+                history.map((a) => (
+                  <ListRow
+                    key={a.id}
+                    icon="eye"
+                    iconTone={!a.ended_at && new Date(a.expires_at) > new Date() ? "danger" : "neutral"}
+                    title={fmt(a.started_at)}
+                    sub={duration(a)}
+                    value={!a.ended_at && new Date(a.expires_at) > new Date() ? <Badge tone="danger">Open now</Badge> : undefined}
+                  />
+                ))
+              )}
+            </ListGroup>
           )}
         </>
       )}
