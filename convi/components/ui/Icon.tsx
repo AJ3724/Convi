@@ -80,12 +80,14 @@ export function Icon({
   className,
   label,
   strokeWidth = 1.8,
+  filled = false,
 }: {
   name: IconName;
   size?: number;
   className?: string;
   label?: string;
   strokeWidth?: number;
+  filled?: boolean; // solid shape (a set favourite star)
 }) {
   const shapes: Shape[] = ICONS[name];
   return (
@@ -93,7 +95,7 @@ export function Icon({
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={strokeWidth}
       strokeLinecap="round"

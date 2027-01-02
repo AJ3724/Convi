@@ -10,11 +10,15 @@ import { useHashTarget } from "@/lib/useHashTarget";
 import { useCachedQuery } from "@/lib/useCachedQuery";
 import PageHeader from "@/components/PageHeader";
 import { useReadOnly } from "@/lib/viewing";
-import { Button } from "@/components/ui/Button";
-import { EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Button, IconButton } from "@/components/ui/Button";
+import { SearchField, TextArea, TextField } from "@/components/ui/Field";
+import { Avatar, EmptyState, ErrorText, ListSkeleton } from "@/components/ui/Display";
+import { Icon } from "@/components/ui/Icon";
+import { OverflowMenu } from "@/components/ui/Controls";
+import { Sheet } from "@/components/ui/Sheet";
 import { useDialogs } from "@/components/ui/Dialogs";
 import { useToast } from "@/components/ui/Toast";
-import { buttonClass, cardClass, inputClass, pageClass } from "@/components/ui/styles";
+import { buttonClass, cx, inputClass, pageClass } from "@/components/ui/styles";
 import {
   dialUrl,
   whatsappUrl,
@@ -37,8 +41,8 @@ type Row = { email: string; label: string };
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
-const btn = buttonClass("secondary");
-const smallBtn = buttonClass("secondary");
+const btn = buttonClass("secondary", "sm");
+const smallBtn = buttonClass("secondary", "sm");
 const input = inputClass;
 
 export default function EmailsPage() {
@@ -254,350 +258,295 @@ export default function EmailsPage() {
 
   return (
     <main className={pageClass}>
-      <PageHeader title="Emails" back="/dashboard" />
+      <PageHeader
+        title="Emails"
+        sub={people.length ? `${people.length} ${people.length === 1 ? "person" : "people"}` : undefined}
+        actions={
+          !readOnly && (
+            <Button variant="primary" icon="plus" onClick={() => setShowForm(true)}>
+              Add
+            </Button>
+          )
+        }
+      />
 
-      <div className="flex gap-2">
-        <input
-          type="search"
-          aria-label="Search people and emails"
-          className={`${input} min-w-0 flex-1`}
-          placeholder="Search name, description, phone or email"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {!readOnly && (
-          <SendManyButton
-            states={snrStates}
-            choices={[...people].sort((a, b) => collator.compare(a.name, b.name)).map((p) => ({ kind: "email_person" as const, id: p.id, title: p.name }))}
+      {people.length > 0 && (
+        <div className="flex items-center gap-2">
+          <SearchField
+            className="min-w-0 flex-1"
+            label="Search people and emails"
+            placeholder="Search name, phone or email"
+            value={search}
+            onChange={setSearch}
           />
-        )}
-        {!readOnly && (
-          <Button
-            variant={showForm ? "secondary" : "primary"}
-            className="shrink-0"
-            onClick={() => setShowForm(!showForm)}
-            aria-expanded={showForm}
-          >
-            {showForm ? "Cancel" : "+ Add"}
-          </Button>
-        )}
-      </div>
+          {!readOnly && (
+            <SendManyButton
+              states={snrStates}
+              choices={[...people].sort((a, b) => collator.compare(a.name, b.name)).map((p) => ({ kind: "email_person" as const, id: p.id, title: p.name }))}
+            />
+          )}
+        </div>
+      )}
 
-      <ErrorText>{pq.error || error}</ErrorText>
+      <ErrorText>{pq.error || (!showForm && error)}</ErrorText>
 
-      {showForm && !readOnly && (
-        <form
-          onSubmit={addPerson}
-          className={`${cardClass} space-y-3 p-4`}
-          noValidate
+      {!readOnly && (
+        <Sheet
+          open={showForm}
+          onClose={() => setShowForm(false)}
+          title="New person"
+          footer={
+            <>
+              <Button className="flex-1" onClick={() => setShowForm(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="new-person-form" variant="primary" className="flex-1" loading={saving} loadingText="Saving...">
+                Save
+              </Button>
+            </>
+          }
         >
-          <input
-            className={input}
-            required
-            aria-label="Name"
-            placeholder="Name, e.g. Tony"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <textarea
-            className={`${input} resize-none`}
-            rows={2}
-            placeholder="Description (optional)"
-            aria-label="Description (optional)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-          <input
-            className={input}
-            type="tel"
-            inputMode="tel"
-            placeholder="Phone, e.g. 03 123 456 or +96171123456"
-            aria-label="Phone (optional)"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
+          <form id="new-person-form" onSubmit={addPerson} className="space-y-4" noValidate>
+            <TextField data-autofocus label="Name" required placeholder="e.g. Tony" value={name} onChange={(e) => setName(e.target.value)} />
+            <TextArea label="Description" rows={2} placeholder="Optional" value={description} onChange={(e) => setDescription(e.target.value)} />
+            <TextField
+              label="Phone"
+              type="tel"
+              inputMode="tel"
+              placeholder="03 123 456 or +96171123456"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
 
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Email addresses</p>
-            {rows.map((r, i) => (
-              <div key={i} className="flex gap-2">
-                <input
-                  className={`${input} min-w-0 flex-[2]`}
-                  type="email"
-                  inputMode="email"
-                  placeholder="name@example.com"
-                  aria-label={`Email ${i + 1}`}
-                  autoCapitalize="none"
-                  value={r.email}
-                  onChange={(e) => updateRow(i, { email: e.target.value })}
-                />
-                <input
-                  className={`${input} min-w-0 flex-1`}
-                  placeholder="Label"
-                  aria-label={`Label for email ${i + 1}`}
-                  value={r.label}
-                  onChange={(e) => updateRow(i, { label: e.target.value })}
-                />
-                {rows.length > 1 && (
-                  <button
-                    type="button"
-                    className={`${btn} shrink-0 px-3 text-danger `}
-                    onClick={() => setRows((list) => list.filter((_, idx) => idx !== i))}
-                    aria-label="Remove this email row"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            ))}
-            <button
-              type="button"
-              className={btn}
-              onClick={() => setRows((list) => [...list, { email: "", label: "" }])}
-            >
-              + Add another email
-            </button>
-          </div>
-
-          <Button type="submit" variant="primary" size="lg" className="w-full" loading={saving} loadingText="Saving...">
-            Save
-          </Button>
-        </form>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-semibold text-ink-2">Email addresses</legend>
+              {rows.map((r, i) => (
+                <div key={i} className="flex gap-2">
+                  <input
+                    className={`${input} min-w-0 flex-[2]`}
+                    type="email"
+                    inputMode="email"
+                    placeholder="name@example.com"
+                    aria-label={`Email ${i + 1}`}
+                    autoCapitalize="none"
+                    value={r.email}
+                    onChange={(e) => updateRow(i, { email: e.target.value })}
+                  />
+                  <input
+                    className={`${input} min-w-0 flex-1`}
+                    placeholder="Label"
+                    aria-label={`Label for email ${i + 1}`}
+                    value={r.label}
+                    onChange={(e) => updateRow(i, { label: e.target.value })}
+                  />
+                  {rows.length > 1 && (
+                    <IconButton
+                      icon="x"
+                      label="Remove this email row"
+                      className="shrink-0 text-danger"
+                      onClick={() => setRows((list) => list.filter((_, idx) => idx !== i))}
+                    />
+                  )}
+                </div>
+              ))}
+              <Button variant="ghost" size="sm" icon="plus" className="-ml-2" onClick={() => setRows((list) => [...list, { email: "", label: "" }])}>
+                Another email
+              </Button>
+            </fieldset>
+            <ErrorText>{error}</ErrorText>
+          </form>
+        </Sheet>
       )}
 
       {pq.loading && <ListSkeleton rows={4} />}
 
-      <ul className="space-y-3">
-        {shown.map((p) => {
-          const open = openId === p.id;
-          const editing = editId === p.id;
-          const addrs = [...p.email_addresses].sort((a, b) =>
-            a.created_at.localeCompare(b.created_at)
-          );
+      {shown.length > 0 && (
+        <ul role="list" className="divide-y divide-divider overflow-hidden rounded-2xl border border-line bg-surface">
+          {shown.map((p) => {
+            const open = openId === p.id;
+            const editing = editId === p.id;
+            const addrs = [...p.email_addresses].sort((a, b) => a.created_at.localeCompare(b.created_at));
+            const sub = p.description || addrs[0]?.email || p.phone || "";
 
-          return (
-            <li
-              key={p.id}
-              id={`person-${p.id}`}
-              className={`scroll-mt-4 overflow-hidden rounded-2xl border border-line transition-shadow  ${
-                highlight === p.id ? "ring-2 ring-primary" : ""
-              }`}
-            >
-              {/* Collapsed view */}
-              <button
-                type="button"
-                onClick={() => toggleOpen(p.id)}
-                aria-expanded={open}
-                className="flex w-full items-start gap-3 p-4 text-left"
+            return (
+              <li
+                key={p.id}
+                id={`person-${p.id}`}
+                className={cx("scroll-mt-24 transition-colors duration-700", highlight === p.id && "bg-primary-tint")}
               >
-                <span className="block min-w-0 flex-1 space-y-1">
-                  <span className="block break-words font-semibold">{p.name}</span>
-                  {p.description && (
-                    <span className="block break-words text-sm">{p.description}</span>
-                  )}
-                  {p.phone && (
-                    <span className="block text-sm text-muted">📞 {p.phone}</span>
-                  )}
-                  {addrs.slice(0, 2).map((a) => (
-                    <span key={a.id} className="block break-all text-sm text-muted">
-                      ✉️ {a.email}
-                    </span>
-                  ))}
-                  {addrs.length > 2 && (
-                    <span className="block text-xs text-muted">
-                      +{addrs.length - 2} more
-                    </span>
-                  )}
-                  <LinkMarker states={snrStates} id={p.id} />
-                </span>
-                <span
-                  className={`shrink-0 text-muted transition-transform ${
-                    open ? "rotate-180" : ""
-                  }`}
-                  aria-hidden
+                <button
+                  type="button"
+                  onClick={() => toggleOpen(p.id)}
+                  aria-expanded={open}
+                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-ground"
                 >
-                  ▾
-                </span>
-              </button>
+                  <Avatar name={p.name} />
+                  <span className="block min-w-0 flex-1">
+                    <span className="block break-words text-[15px] font-semibold text-ink">{p.name}</span>
+                    {sub && <span className="block truncate text-[13px] text-muted">{sub}</span>}
+                    <LinkMarker states={snrStates} id={p.id} />
+                  </span>
+                  {addrs.length > 0 && <span className="shrink-0 text-sm text-muted">{addrs.length}</span>}
+                  <Icon name="chevronDown" size={18} className={cx("text-faint transition-transform", open && "rotate-180")} />
+                </button>
 
-              {/* Expanded view */}
-              {open && (
-                <div className="space-y-4 border-t border-line p-4">
-                  {editing ? (
-                    <div className="space-y-3">
-                      <input
-                        className={input}
-                        placeholder="Name"
-                        aria-label="Name"
-                        value={eName}
-                        onChange={(e) => setEName(e.target.value)}
-                      />
-                      <textarea
-                        className={`${input} resize-none`}
-                        rows={2}
-                        placeholder="Description"
-                        aria-label="Description"
-                        value={eDesc}
-                        onChange={(e) => setEDesc(e.target.value)}
-                      />
-                      <input
-                        className={input}
-                        type="tel"
-                        inputMode="tel"
-                        placeholder="Phone, e.g. 03 123 456"
-                        aria-label="Phone"
-                        value={ePhone}
-                        onChange={(e) => setEPhone(e.target.value)}
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          className="min-h-11 flex-1 rounded-lg bg-primary font-medium text-white"
-                          onClick={() => saveEdit(p)}
-                        >
-                          Save
-                        </button>
-                        <button className={`${btn} flex-1`} onClick={() => setEditId(null)}>
-                          Cancel
-                        </button>
+                {open && (
+                  <div className="space-y-4 px-4 pt-1 pb-4">
+                    {editing ? (
+                      <div className="space-y-3">
+                        <input className={input} placeholder="Name" aria-label="Name" value={eName} onChange={(e) => setEName(e.target.value)} />
+                        <textarea
+                          className={`${input} resize-none`}
+                          rows={2}
+                          placeholder="Description"
+                          aria-label="Description"
+                          value={eDesc}
+                          onChange={(e) => setEDesc(e.target.value)}
+                        />
+                        <input
+                          className={input}
+                          type="tel"
+                          inputMode="tel"
+                          placeholder="Phone, e.g. 03 123 456"
+                          aria-label="Phone"
+                          value={ePhone}
+                          onChange={(e) => setEPhone(e.target.value)}
+                        />
+                        <div className="flex gap-2">
+                          <Button className="flex-1" onClick={() => setEditId(null)}>
+                            Cancel
+                          </Button>
+                          <Button variant="primary" className="flex-1" onClick={() => saveEdit(p)}>
+                            Save
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    p.phone && (
-                      <div className="flex flex-wrap gap-2">
-                        <a href={dialUrl(p.phone)} className={btn}>📞 Dial</a>
-                        <a
-                          href={whatsappUrl(p.phone)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={btn}
-                        >
-                          💬 WhatsApp
-                        </a>
-                      </div>
-                    )
-                  )}
-
-                  {/* One block per email address */}
-                  <div className="space-y-3">
-                    {addrs.map((a) => (
-                      <div
-                        key={a.id}
-                        className="space-y-2 rounded-xl bg-ground p-3"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="break-all text-sm font-medium">{a.email}</p>
-                            {a.label && <p className="text-xs text-muted">{a.label}</p>}
+                    ) : (
+                      <>
+                        {(p.description || p.phone) && (
+                          <div className="space-y-1.5 rounded-xl bg-ground px-3.5 py-3 text-sm text-ink-2">
+                            {p.description && <p className="break-words">{p.description}</p>}
+                            {p.phone && (
+                              <p className="flex items-center gap-2">
+                                <Icon name="phone" size={16} className="text-muted" />
+                                {p.phone}
+                              </p>
+                            )}
                           </div>
-                          {!readOnly && (
-                            <button
-                              className="-m-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-muted hover:text-danger"
-                              onClick={() => removeEmail(p, a)}
-                              aria-label={`Remove ${a.email}`}
-                            >
-                              ✕
-                            </button>
+                        )}
+                        {p.phone && (
+                          <div className="grid grid-cols-2 gap-2 sm:flex">
+                            <a href={dialUrl(p.phone)} className={btn}>
+                              <Icon name="phone" size={18} />
+                              Call
+                            </a>
+                            <a href={whatsappUrl(p.phone)} target="_blank" rel="noopener noreferrer" className={btn}>
+                              <Icon name="message" size={18} />
+                              WhatsApp
+                            </a>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {/* One block per email address */}
+                    <ul role="list" className="divide-y divide-divider rounded-xl border border-line">
+                      {addrs.map((a) => (
+                        <li key={a.id} className="space-y-2 px-3.5 py-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="break-all text-[15px] font-semibold text-ink">{a.email}</p>
+                              {a.label && <p className="text-[13px] text-muted">{a.label}</p>}
+                            </div>
+                            <IconButton
+                              icon={copied === a.id ? "check" : "copy"}
+                              label={copied === a.id ? "Copied" : `Copy ${a.email}`}
+                              onClick={() => copyText(a.id, a.email)}
+                              className="-mt-2 -mr-2"
+                            />
+                            {!readOnly && (
+                              <IconButton icon="x" label={`Remove ${a.email}`} onClick={() => removeEmail(p, a)} className="-mt-2 -mr-2 text-muted hover:text-danger" />
+                            )}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <a href={gmailUrl(a.email)} target="_blank" rel="noopener noreferrer" className={smallBtn}>
+                              Gmail
+                            </a>
+                            <a href={outlookUrl(a.email)} target="_blank" rel="noopener noreferrer" className={smallBtn}>
+                              Outlook
+                            </a>
+                            <a href={outlookWorkUrl(a.email)} target="_blank" rel="noopener noreferrer" className={smallBtn}>
+                              Outlook (work)
+                            </a>
+                            <a href={mailtoUrl(a.email)} className={smallBtn}>
+                              Mail app
+                            </a>
+                          </div>
+                        </li>
+                      ))}
+                      {/* Add another email to this person */}
+                      {!readOnly && (
+                        <li className="space-y-2 px-3.5 py-3">
+                          <div className="flex gap-2">
+                            <input
+                              className={`${input} min-w-0 flex-[2]`}
+                              type="email"
+                              inputMode="email"
+                              placeholder="Add an email"
+                              aria-label={`New email for ${p.name}`}
+                              autoCapitalize="none"
+                              value={newEmail}
+                              onChange={(e) => setNewEmail(e.target.value)}
+                            />
+                            <input
+                              className={`${input} min-w-0 flex-1`}
+                              placeholder="Label"
+                              aria-label="Label for the new email"
+                              value={newLabel}
+                              onChange={(e) => setNewLabel(e.target.value)}
+                            />
+                          </div>
+                          {newEmail.trim() && (
+                            <Button size="sm" variant="primary" icon="plus" className="w-full" onClick={() => addEmailTo(p)}>
+                              Add email
+                            </Button>
                           )}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            className={smallBtn}
-                            onClick={() => copyText(a.id, a.email)}
-                          >
-                            {copied === a.id ? "Copied ✓" : "📋 Copy"}
-                          </button>
-                          <a
-                            href={gmailUrl(a.email)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={smallBtn}
-                          >
-                            Gmail
-                          </a>
-                          <a
-                            href={outlookUrl(a.email)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={smallBtn}
-                          >
-                            Outlook
-                          </a>
-                          <a
-                            href={outlookWorkUrl(a.email)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={smallBtn}
-                          >
-                            Outlook (work)
-                          </a>
-                          <a href={mailtoUrl(a.email)} className={smallBtn}>
-                            Mail app
-                          </a>
+                        </li>
+                      )}
+                    </ul>
+
+                    {!editing && !readOnly && (
+                      <div className="flex items-center gap-2">
+                        <Button size="sm" icon="edit" onClick={() => startEdit(p)}>
+                          Edit details
+                        </Button>
+                        <div className="ml-auto">
+                          <OverflowMenu
+                            label={`More actions for ${p.name}`}
+                            title={p.name}
+                            items={[{ label: "Delete person", icon: "trash", danger: true, onClick: () => removePerson(p) }]}
+                          />
                         </div>
                       </div>
-                    ))}
+                    )}
+                    {!editing && !readOnly && (
+                      <SnrItemBar kind="email_person" id={p.id} title={p.name} states={snrStates} onItemChanged={load} />
+                    )}
                   </div>
-
-                  {/* Add another email to this person */}
-                  {!readOnly && (
-                  <div className="space-y-2">
-                    <p className="text-sm font-medium">Add another email to {p.name}</p>
-                    <div className="flex gap-2">
-                      <input
-                        className={`${input} min-w-0 flex-[2]`}
-                        type="email"
-                        inputMode="email"
-                        placeholder="name@example.com"
-                        aria-label={`New email for ${p.name}`}
-                        autoCapitalize="none"
-                        value={newEmail}
-                        onChange={(e) => setNewEmail(e.target.value)}
-                      />
-                      <input
-                        className={`${input} min-w-0 flex-1`}
-                        placeholder="Label"
-                        aria-label="Label for the new email"
-                        value={newLabel}
-                        onChange={(e) => setNewLabel(e.target.value)}
-                      />
-                    </div>
-                    <button
-                      className="min-h-11 w-full rounded-lg bg-primary font-medium text-white disabled:opacity-50"
-                      disabled={!newEmail.trim()}
-                      onClick={() => addEmailTo(p)}
-                    >
-                      + Add email
-                    </button>
-                  </div>
-                  )}
-
-                  {!editing && !readOnly && (
-                    <div className="flex gap-2">
-                      <button className={btn} onClick={() => startEdit(p)}>
-                        ✏️ Edit details
-                      </button>
-                      <Button variant="danger" className="ml-auto" onClick={() => removePerson(p)}>
-                        Delete
-                      </Button>
-                    </div>
-                  )}
-                  {!editing && !readOnly && (
-                    <SnrItemBar kind="email_person" id={p.id} title={p.name} states={snrStates} onItemChanged={load} />
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {!pq.loading && shown.length === 0 && !pq.error && (
         <EmptyState
           icon="emails"
-          title={people.length === 0 ? "No entries yet" : "Nothing matches your search."}
+          title={people.length === 0 ? "No entries yet" : "Nothing matches your search"}
           action={
-            people.length === 0 && !showForm && !readOnly ? (
-              <Button variant="primary" onClick={() => setShowForm(true)}>
-                + Add a person
+            people.length === 0 && !readOnly ? (
+              <Button variant="primary" icon="plus" onClick={() => setShowForm(true)}>
+                Add a person
               </Button>
             ) : undefined
           }
